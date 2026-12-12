@@ -19,8 +19,25 @@ Item {
         currentIndex >= 0 && currentIndex < views.length ? views[currentIndex] : null
 
     property url homeUrl: "about:blank"
-    // Instantiated for each tab; must be (or derive from) WebView.
+    // Instantiated for each Chromium tab; must be (or derive from) CefWebView.
     property Component viewDelegate: Component { CefWebView {} }
+
+    // Web engines. Each tab gets one when it opens: `engine` in openTab()'s
+    // properties ("chromium", "servo", ...), else engineFor(url), else
+    // defaultEngine. setEngine() moves an open tab to another engine.
+    property string defaultEngine: "chromium"
+    // (url) => engine name, or "" for defaultEngine: per-site rules, e.g.
+    //   engineFor: url => url.toString().startsWith("https://servo.org") ? "servo" : ""
+    property var engineFor: null
+    // Delegates by engine name ({ servo: Component { ServoWebView {} } }).
+    // "chromium" is viewDelegate. The built-in engines need no entry: they
+    // are created from their QML module (ServoQml) when it is installed.
+    property var viewDelegates: ({})
+    // Engines that can open tabs here, "chromium" first.
+    readonly property var availableEngines: (viewDelegates, _engineList())
+    // Built-in engines that are not part of CefQml: name -> QML module.
+    readonly property var _builtinEngines: ({ servo: ["ServoQml", "ServoWebView"] })
+    property var _builtinDelegates: ({})
     // target=_blank / window.open / middle click open a tab next to the opener.
     property bool openPopupsInNewTabs: true
     // Close the tab when the page calls window.close().
@@ -126,6 +143,8 @@ Item {
 
     signal tabOpened(WebView view, int index)
     signal tabClosed(WebView view, int index)
+    // setEngine() replaced `oldView` (destroyed right after) with `view`.
+    signal tabReplaced(WebView oldView, WebView view, int index)
     signal lastTabClosed()
     // Tabs, order or current tab changed, or a tab's url, title, icon,
     // zoomFactor, audioMuted or discarded state (persist with urls(), or
@@ -207,11 +226,43 @@ Item {
         return true
     }
 
+    // True if tabs can use `engine` (its module is installed).
+    function engineAvailable(engine) { return !!_delegateFor(engine) }
+
+    // Reopens tab `index` (default: the current one) in `engine`, at the
+    // same place, keeping its URL, title, icon and zoom (back/forward history
+    // and page state are lost), and returns the new view; null if the engine
+    // is not available. The old view is destroyed (tabReplaced).
+    function setEngine(index, engine) {
+        if (index === undefined || index === null || index < 0) index = currentIndex
+        const old = index < views.length ? views[index] : null
+        if (!old || !engine) return null
+        if (old.engine === engine) return old
+        if (!engineAvailable(engine)) {
+            console.warn("WebTabs: engine not available:", engine)
+            return null
+        }
+        const props = { engine: engine }
+        if (old.title) props.title = old.title
+        if (old.icon.toString() !== "") props.icon = old.icon
+        if (old.zoomFactor !== 1) props.zoomFactor = old.zoomFactor
+        const view = _create(old.url, props)
+        if (!view) return null
+        const list = views.slice()
+        list[index] = view
+        views = list
+        _updateVisibility()
+        tabReplaced(old, view, index)
+        old.destroy()
+        sessionChanged()
+        return view
+    }
+
     // URLs of all tabs, for session persistence.
     function urls() { return views.map(v => v.url.toString()) }
 
     // Replaces all tabs with `entries`, selecting `current`, and returns the
-    // new views. Entries are URLs or { url, title, icon, zoom, muted }
+    // new views. Entries are URLs or { url, title, icon, zoom, muted, engine }
     // objects (title and icon are shown until the page provides its own).
     // `options`:
     //   lazy: background tabs start discarded, so only the current tab loads
@@ -237,6 +288,7 @@ Item {
                 if (e.icon) props.icon = e.icon
                 if (e.zoom > 0 && e.zoom !== 1) props.zoomFactor = e.zoom
                 if (e.muted) props.audioMuted = true
+                if (e.engine) props.engine = e.engine
             }
             if (options.lazy && i !== selected) props.discarded = true
             const view = _create(isEntry ? e.url : e, props)
@@ -255,14 +307,48 @@ Item {
     function _create(url, properties) {
         const target = url === undefined || url === null || url === "" ? homeUrl : url
         const props = Object.assign({}, properties || {}, { url: target, visible: false })
-        const view = viewDelegate.createObject(tabs, props)
+        // DevTools frontends are Chromium views whatever the rules say.
+        let engine = props.devToolsFor ? "chromium" : props.engine
+        delete props.engine
+        if (!engine && typeof engineFor === "function") engine = engineFor(target)
+        if (!engine) engine = defaultEngine
+        let delegate = _delegateFor(engine)
+        if (!delegate) {
+            console.warn("WebTabs: engine not available:", engine, "- using chromium")
+            delegate = viewDelegate
+        }
+        const view = delegate.createObject(tabs, props)
         if (!view) {
-            console.warn("WebTabs: could not create view:", viewDelegate.errorString())
+            console.warn("WebTabs: could not create view:", delegate.errorString())
             return null
         }
         view.anchors.fill = tabs
         _wire(view)
         return view
+    }
+
+    function _delegateFor(engine) {
+        if (!engine || engine === "chromium") return viewDelegate
+        if (viewDelegates && viewDelegates[engine]) return viewDelegates[engine]
+        if (engine in _builtinDelegates) return _builtinDelegates[engine]
+        const m = _builtinEngines[engine]
+        let delegate = null
+        if (m) {
+            try {
+                delegate = Qt.createQmlObject("import QtQuick; import " + m[0] + "; Component { "
+                                              + m[1] + " {} }", tabs, "WebTabs-" + engine)
+            } catch (e) {
+                // The module is not installed (e.g. built without -Dservo).
+            }
+        }
+        _builtinDelegates[engine] = delegate
+        return delegate
+    }
+    function _engineList() {
+        const names = ["chromium"]
+        for (const n of Object.keys(_builtinEngines).concat(Object.keys(viewDelegates || {})))
+            if (names.indexOf(n) < 0 && _delegateFor(n)) names.push(n)
+        return names
     }
 
     function _updateVisibility() {
@@ -299,6 +385,8 @@ Item {
             tabs.contextMenuRequested(view, x, y, link, sel, editable))
         // Request signals are only connected while intercepted, so that CEF's
         // defaults apply otherwise (the view checks for connected handlers).
+        // Engines without them ("requests" feature) are left alone.
+        if (!view.supports("requests")) return
         const forward = (enabled, signal, handler) => {
             const update = () => {
                 if (tabs[enabled] && !handler.connected) { signal.connect(handler.fn); handler.connected = true }

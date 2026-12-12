@@ -70,19 +70,20 @@ Item {
     // DevTools frontend.
     function isOpen(v) {
         v = _arg(v)
-        return !!v && (v.hasDevTools || v.devToolsFor !== null)
+        return !!v && (v.hasDevTools || !!v.devToolsFor)
     }
     // The frontend showing the DevTools of `v`, or null.
     function frontendFor(v) {
         v = _arg(v)
-        return !v ? null : v.devToolsFor !== null ? v : v.devToolsView
+        return !v ? null : !!v.devToolsFor ? v : v.devToolsView
     }
     // Opens (or reveals and focuses) the DevTools of `v` where `dock` says
     // and returns the frontend view.
     function show(v) {
         v = _arg(v)
         if (!v) return null
-        if (v.devToolsFor !== null) { _reveal(_entryOf(v) || { frontend: v, kind: "" }); return v }
+        if (!v.supports("devtools")) return null  // e.g. a ServoWebView
+        if (!!v.devToolsFor) { _reveal(_entryOf(v) || { frontend: v, kind: "" }); return v }
         const kind = _kind()
         const old = _entries.find(x => x.view === v)
         if (old && old.kind === kind && v.devToolsView === old.frontend) {
@@ -101,7 +102,7 @@ Item {
     function close(v) {
         v = _arg(v)
         if (!v) return false
-        const target = v.devToolsFor !== null ? v.devToolsFor : v
+        const target = !!v.devToolsFor ? v.devToolsFor : v
         if (!target.hasDevTools) return false
         target.closeDevTools()
         return true
@@ -116,7 +117,7 @@ Item {
     // coordinates) in the Elements panel.
     function inspect(x, y, v) {
         v = _arg(v)
-        if (!v || v.devToolsFor !== null || !show(v)) return false
+        if (!v || !!v.devToolsFor || !show(v)) return false
         v.inspectElementAt(x, y)
         return true
     }

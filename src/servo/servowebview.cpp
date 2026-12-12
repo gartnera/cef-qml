@@ -289,6 +289,11 @@ ServoWebView::~ServoWebView() {
 }
 
 void ServoWebView::releaseServoView() {
+  freeView();
+  m_released = true;
+}
+
+void ServoWebView::freeView() {
   if (auto* engine = ServoEngine::running())
     engine->detach(this);
   if (!m_view)
@@ -298,10 +303,34 @@ void ServoWebView::releaseServoView() {
     QtGlGuard guard;
     servo_qml_view_free(view);
   }
-  m_released = true;
+  m_viewStarted = false;
+  m_loadPending = false;
+  m_skipBlank = false;
+  m_titleWhileSkipping.reset();
+  m_statusWhileSkipping = -1;
+  m_viewSize = QSize();
+  m_viewScale = 0;
   updateReady(false);
   if (auto* engine = ServoEngine::running())
     engine->spinSoon();  // drops the view
+}
+
+void ServoWebView::setDiscarded(bool discarded) {
+  if (discarded == m_discarded)
+    return;
+  m_discarded = discarded;
+  if (discarded) {
+    freeView();
+    m_frame = QImage();
+    updateLoading(false);
+    updateLoadProgress(0);
+    updateNavigationState(false, false);
+    updateHoveredUrl(QString());
+    update();
+  }
+  Q_EMIT discardedChanged();
+  if (!discarded)
+    ensureView();  // loads `url`
 }
 
 qreal ServoWebView::dpr() const {
@@ -343,7 +372,7 @@ void ServoWebView::itemChange(ItemChange change, const ItemChangeData& value) {
 }
 
 void ServoWebView::ensureView() {
-  if (m_view || m_released || !isComponentComplete() || !window())
+  if (m_view || m_released || m_discarded || !isComponentComplete() || !window())
     return;
   const QSize size = (QSizeF(width(), height()) * dpr()).toSize();
   if (size.isEmpty())
@@ -439,13 +468,17 @@ void ServoWebView::goForward() {
 }
 
 void ServoWebView::reload() {
+  if (m_discarded) {
+    setDiscarded(false);
+    return;
+  }
   if (!m_view) return;
   QtGlGuard guard;
   servo_qml_view_reload(m_view);
 }
 
 QStringList ServoWebView::features() const {
-  return {};
+  return {QStringLiteral("discard")};
 }
 
 void ServoWebView::setActive(bool active) {
@@ -512,6 +545,8 @@ void ServoWebView::onUrl(void* user, const char* url) {
   v->m_viewStarted = true;
   if (std::exchange(v->m_loadPending, false)) {
     v->m_skipBlank = true;
+    v->m_titleWhileSkipping.reset();
+    v->m_statusWhileSkipping = -1;
     v->load(v->m_url);  // the URL set while the view was starting
     return;
   }
@@ -525,13 +560,29 @@ void ServoWebView::onUrl(void* user, const char* url) {
     v->m_url = u;
     Q_EMIT v->urlChanged();
   }
+  // Servo may report the new page's load status and title before its URL.
+  if (const int status = std::exchange(v->m_statusWhileSkipping, -1); status >= 0) {
+    v->setLoadStatus(SERVO_QML_LOAD_STARTED);
+    if (status != SERVO_QML_LOAD_STARTED)
+      v->setLoadStatus(status);
+  }
+  if (v->m_titleWhileSkipping) {
+    const QString t = *std::exchange(v->m_titleWhileSkipping, std::nullopt);
+    if (t != v->m_title) {
+      v->m_title = t;
+      Q_EMIT v->titleChanged();
+    }
+  }
 }
 
 void ServoWebView::onTitle(void* user, const char* title) {
   ServoWebView* v = self(user);
-  if (v->m_skipBlank)
-    return;
   const QString t = QString::fromUtf8(title);
+  if (v->m_skipBlank) {
+    // about:blank's, or the new page's arriving before its URL (onUrl).
+    v->m_titleWhileSkipping = t;
+    return;
+  }
   if (t != v->m_title) {
     v->m_title = t;
     Q_EMIT v->titleChanged();
@@ -549,7 +600,14 @@ void ServoWebView::onStatusText(void* user, const char* text) {
 
 void ServoWebView::onLoadStatus(void* user, int status) {
   ServoWebView* v = self(user);
-  if (!v->m_skipBlank && !v->m_loadPending)
+  if (v->m_skipBlank) {
+    // about:blank's late events, then possibly the new page's from its
+    // start on, before its URL (replayed by onUrl).
+    if (status == SERVO_QML_LOAD_STARTED || v->m_statusWhileSkipping >= 0)
+      v->m_statusWhileSkipping = status;
+    return;
+  }
+  if (!v->m_loadPending)
     v->setLoadStatus(status);
 }
 

@@ -22,6 +22,11 @@ Rectangle {
     property bool showSiteInfo: true
     property alias siteInfo: siteInfoCard
     property alias siteInfoButton: siteButton
+    // The engine most tabs use (WebTabs.defaultEngine): pages in another
+    // engine get a badge after the address field, which runs the
+    // "engine.<defaultEngine>" action of `actions` (an ActionRegistry).
+    property string defaultEngine: "chromium"
+    property var actions: null
     // Extra items placed after the address field (e.g. a menu button).
     default property alias trailing: trailingRow.data
 
@@ -103,9 +108,25 @@ Rectangle {
         view: bar.view
         anchors.left: siteButton.right
         anchors.leftMargin: siteButton.visible ? 2 : 0
-        anchors.right: star.left
+        anchors.right: engineBadge.left
         anchors.rightMargin: 6
         anchors.verticalCenter: parent.verticalCenter
+    }
+
+    // The page's engine, when it is not the default (e.g. "Servo").
+    IconButton {
+        id: engineBadge
+        objectName: "engineBadge"
+        anchors.right: star.left
+        anchors.verticalCenter: parent.verticalCenter
+        visible: bar.view !== null && bar.view.engine !== bar.defaultEngine
+        width: visible ? implicitWidth : 0
+        text: bar.view ? bar.view.engine.charAt(0).toUpperCase() + bar.view.engine.slice(1) : ""
+        textColor: Style.accent
+        toolTip: bar._tip("Reopen in " + (bar.defaultEngine.charAt(0).toUpperCase()
+                                          + bar.defaultEngine.slice(1)),
+                          "engine." + bar.defaultEngine)
+        onClicked: if (bar.actions) bar.actions.trigger("engine." + bar.defaultEngine)
     }
 
     BookmarkButton {

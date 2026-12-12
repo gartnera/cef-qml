@@ -171,7 +171,7 @@ const textOf = el => {
 };
 
 function viewport() {
-  const vv = visualViewport;
+  const vv = window.visualViewport;  // not in every engine (Servo)
   return { l: 0, t: 0, r: innerWidth, b: innerHeight,
            scale: vv ? vv.scale : 1, ox: vv ? vv.offsetLeft : 0, oy: vv ? vv.offsetTop : 0 };
 }
@@ -337,7 +337,7 @@ T.scroll = function (how, opts) {
   const dir = how === 'up' || how === 'left' || how === 'pageUp' || how === 'top' ? -1 : 1;
   const el = scroller(axis, dir);
   const root = el === (document.scrollingElement || document.documentElement);
-  const vv = visualViewport;
+  const vv = window.visualViewport;  // not in every engine (Servo)
   const visible = axis === 'y' ? (root ? (vv ? vv.height : innerHeight) : el.clientHeight)
                                : (root ? (vv ? vv.width : innerWidth) : el.clientWidth);
   let d;
@@ -438,6 +438,11 @@ function _inWorld(view, world, body, callback, retry) {
 function evaluate(view, body, callback, retry) {
     if (!view) { callback(undefined, "no view"); return }
     if (retry === undefined) retry = true
+    // Engines without the DevTools protocol (Servo): the main world.
+    if (!view.supports("cdp")) {
+        view.evaluateJavaScript("(() => { " + PAGE_LIB + "; return (" + body + ") })()", callback)
+        return
+    }
     const world = _worlds.get(view)
     if (world) { _inWorld(view, world, body, callback, retry); return }
     _createWorld(view, w => {

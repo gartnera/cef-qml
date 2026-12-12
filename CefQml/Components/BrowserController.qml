@@ -35,7 +35,8 @@ QtObject {
     readonly property int count: tabs ? tabs.count : 0
     readonly property int currentIndex: tabs ? tabs.currentIndex : -1
     // Recently closed tabs, most recent last: [{ url (string), title, icon,
-    // index (its position when closed), time (ms since the epoch), zoom? }].
+    // index (its position when closed), time (ms since the epoch), zoom?,
+    // engine? (when not the default) }].
     // A SessionStore persists it; assign to replace it.
     property var closedTabs: []
     onClosedTabsChanged: {
@@ -61,6 +62,8 @@ QtObject {
     //   newTab: open a new tab (also when there is no tab yet)
     //   background: with newTab, do not select it
     //   index: with newTab, where to insert it (default: at the end)
+    //   engine: with newTab, the web engine ("chromium", "servo", ...;
+    //     default: WebTabs.engineFor / defaultEngine)
     //   tab: navigate this tab (index or view) instead of the current one
     //   timeout: give up waiting after this many ms (result.error "timeout")
     // `callback(result)`, if given, is called with the same result.
@@ -76,7 +79,8 @@ QtObject {
             view = currentView
         }
         if (!view) {
-            view = tabs ? tabs.openTab(url, !!opts.background, opts.index) : null
+            view = tabs ? tabs.openTab(url, !!opts.background, opts.index,
+                                       opts.engine ? { engine: opts.engine } : undefined) : null
             if (!view) return _settled({ ok: false, view: null, error: "noTab" }, callback)
             return whenLoaded(view, callback, _navigationOpts(opts))
         }
@@ -89,7 +93,7 @@ QtObject {
     }
 
     // Opens a tab and returns its view right away. `opts`: { background,
-    // index } (or just `true` for background). `callback(result)` runs when
+    // index, engine } (or just `true` for background). `callback(result)` runs when
     // the page has loaded (see whenLoaded).
     function openTab(url, opts, callback) {
         if (typeof opts === "function") { callback = opts; opts = undefined }
@@ -97,7 +101,8 @@ QtObject {
         opts = opts || {}
         if (!tabs) return null
         const target = url === undefined || url === null || url === "" ? tabs.homeUrl : urlFor(url)
-        const view = tabs.openTab(target, !!opts.background, opts.index)
+        const view = tabs.openTab(target, !!opts.background, opts.index,
+                                  opts.engine ? { engine: opts.engine } : undefined)
         if (view && callback) whenLoaded(view, callback, _navigationOpts(opts))
         return view
     }
@@ -240,7 +245,7 @@ QtObject {
     }
     function hasDevTools(tab) {
         const v = viewAt(tab)
-        return !!v && (v.hasDevTools || v.devToolsFor !== null)
+        return !!v && (v.hasDevTools || !!v.devToolsFor)
     }
     // Opens the DevTools of `tab` and reveals the element at (x, y) (view
     // coordinates) in the Elements panel.
@@ -291,7 +296,7 @@ QtObject {
     // Opens a copy of `tab` (its URL) next to it.
     function duplicateTab(tab) {
         const v = viewAt(tab)
-        return v ? openTab(v.url, { index: tabs.indexOf(v) + 1 }) : null
+        return v ? openTab(v.url, { index: tabs.indexOf(v) + 1, engine: v.engine }) : null
     }
     // Reopens closedTabs[i] (default: the most recently closed one) at its
     // old position, selects it and returns its view (null for a bad index).
@@ -305,6 +310,7 @@ QtObject {
         if (entry.title) props.title = entry.title
         if (entry.icon) props.icon = entry.icon
         if (entry.zoom > 0 && entry.zoom !== 1) props.zoomFactor = entry.zoom
+        if (entry.engine) props.engine = entry.engine
         // The stored URL as is: urlFor() would treat it as typed text.
         const index = entry.index >= 0 ? Math.min(entry.index, count) : count
         return tabs.openTab(entry.url, false, index, props)
@@ -351,11 +357,12 @@ QtObject {
         function onTabClosed(view, index) {
             const u = view.url.toString()
             // DevTools tabs cannot be reopened: what they inspected is gone.
-            if (u === "" || u === "about:blank" || view.devToolsFor !== null
+            if (u === "" || u === "about:blank" || !!view.devToolsFor
                     || u.startsWith("devtools:") || ctl.isInternalUrl(u)) return
             const entry = { url: u, title: view.title, icon: view.icon.toString(),
                             index: index, time: Date.now() }
             if (view.zoomFactor !== 1) entry.zoom = view.zoomFactor
+            if (view.engine !== ctl.tabs.defaultEngine) entry.engine = view.engine
             const list = ctl.closedTabs.concat([entry])
             ctl.closedTabs = list.slice(Math.max(0, list.length - ctl.closedTabsLimit))
         }

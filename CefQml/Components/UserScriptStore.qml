@@ -185,7 +185,8 @@ QtObject {
     // Injects the scripts into `view` from its next document on (before its
     // first page if the view is new). Returns false if already attached.
     function attach(view) {
-        if (!view || _hostFor(view)) return false
+        // Userscripts need the DevTools protocol (CefWebView).
+        if (!view || _hostFor(view) || !view.supports("userScripts")) return false
         const host = _hostComponent.createObject(view, { view: view, store: store })
         _hosts = _hosts.concat([host])
         return true

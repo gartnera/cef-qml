@@ -72,7 +72,7 @@ Item {
             list.push({ label: "Forward", hint: _hint("nav.forward"), enabled: view && view.canGoForward, action: () => view.goForward() })
             list.push({ label: "Reload", hint: _hint("nav.reload"), action: () => view.reload() })
         }
-        const inspect = actions && view && view.devToolsFor === null ? actions.action("devtools.inspect") : null
+        const inspect = actions && view && !view.devToolsFor ? actions.action("devtools.inspect") : null
         if (inspect && inspect.enabled) {
             const v = view, x = viewX, y = viewY
             if (list.length > 0) list.push(null)
