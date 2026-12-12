@@ -103,7 +103,7 @@ void HistoryStore::Entry::updateDay() {
 }
 
 // ---------------------------------------------------------------------------
-// HistoryTracker: follows one CefWebView's navigations.
+// HistoryTracker: follows one WebView's navigations.
 //
 // loadStarted (a document committed) opens a pending visit, which is recorded
 // at loadFinished — unless loadFailed reported the URL (an error page), in
@@ -113,19 +113,23 @@ void HistoryStore::Entry::updateDay() {
 // visits; fragment-only changes do not.
 class HistoryTracker : public QObject {
  public:
-  HistoryTracker(HistoryStore* store, CefWebView* view)
+  HistoryTracker(HistoryStore* store, WebView* view)
       : QObject(store), m_store(store), m_view(view) {
-    m_conns << connect(view, &CefWebView::loadStarted, this,
+    m_conns << connect(view, &WebView::loadStarted, this,
                        [this](const QUrl& url) { started(url); });
-    m_conns << connect(view, &CefWebView::loadFailed, this,
+    m_conns << connect(view, &WebView::loadFailed, this,
                        [this](int code, const QString&, const QUrl& url) { failed(code, url); });
-    m_conns << connect(view, &CefWebView::loadFinished, this, [this] { commit(); });
-    m_conns << connect(view, &CefWebView::titleChanged, this, [this] { titleChanged(); });
-    m_conns << connect(view, &CefWebView::iconChanged, this, [this] { iconChanged(); });
-    m_conns << connect(view, &CefWebView::devToolsEvent, this,
-                       [this](const QString& method, const QVariant& params) {
-                         devToolsEvent(method, params.toMap());
-                       });
+    m_conns << connect(view, &WebView::loadFinished, this, [this] { commit(); });
+    m_conns << connect(view, &WebView::titleChanged, this, [this] { titleChanged(); });
+    m_conns << connect(view, &WebView::iconChanged, this, [this] { iconChanged(); });
+    // Same-document navigations (history.pushState) only come through the
+    // DevTools protocol, so only Chromium views record them.
+    if (auto* cef = qobject_cast<CefWebView*>(view)) {
+      m_conns << connect(cef, &CefWebView::devToolsEvent, this,
+                         [this](const QString& method, const QVariant& params) {
+                           devToolsEvent(method, params.toMap());
+                         });
+    }
   }
   ~HistoryTracker() override {
     for (const auto& c : m_conns)
@@ -264,7 +268,7 @@ class HistoryTracker : public QObject {
   }
 
   HistoryStore* m_store;
-  QPointer<CefWebView> m_view;
+  QPointer<WebView> m_view;
   QList<QMetaObject::Connection> m_conns;
   Pending m_pending;
   QString m_committed;
@@ -844,7 +848,7 @@ QVariant HistoryStore::inlineCompletion(const QString& input) const {
 }
 
 void HistoryStore::attach(QObject* view) {
-  auto* v = qobject_cast<CefWebView*>(view);
+  auto* v = qobject_cast<WebView*>(view);
   if (!v || m_trackers.contains(v))
     return;
   ensureLoaded();

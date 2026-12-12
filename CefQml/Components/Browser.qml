@@ -18,6 +18,11 @@ FocusScope {
     id: browser
 
     property alias tabs: webTabs
+    // The web engine of new tabs ("chromium", "servo" with ServoQml
+    // installed), and per-URL choices: (url) => engine name or "" (see
+    // WebTabs). The "engine.*" actions move a tab to another engine.
+    property alias defaultEngine: webTabs.defaultEngine
+    property alias engineFor: webTabs.engineFor
     readonly property WebView currentView: webTabs.currentView
     readonly property string title: currentView ? (currentView.title || "New Tab") : ""
     property string searchUrl: "https://duckduckgo.com/?q=%s"
@@ -284,6 +289,8 @@ FocusScope {
         view: webTabs.currentView
         searchUrl: browser.searchUrl
         keyBindings: keys
+        actions: acts
+        defaultEngine: webTabs.defaultEngine
         bookmarkStore: browser.bookmarkStore
         siteSettings: browser.siteSettings
         siteInfo.storeZoom: webTabs.zoomPolicy === "origin"

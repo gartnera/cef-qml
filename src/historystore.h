@@ -154,7 +154,7 @@ class HistoryStore : public QAbstractListModel, public QQmlParserStatus {
   // Frecency of a URL (0 if unknown).
   Q_INVOKABLE double frecency(const QVariant& url) const;
 
-  // Track a CefWebView's navigations.
+  // Track a WebView's navigations (any engine).
   Q_INVOKABLE void attach(QObject* view);
   Q_INVOKABLE void detach(QObject* view);
   Q_INVOKABLE bool isAttached(QObject* view) const;

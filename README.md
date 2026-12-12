@@ -689,7 +689,7 @@ through `Style`, or copy one as the starting point for your own.
 | `SiteInfo`, `SiteSettingsManager` | The site information card and the site settings page. See [Site settings](#site-settings). |
 | `DevToolsPanel` | Chromium's DevTools for the views of a layout: docked at the bottom or right of the page area (declared inside it) with a draggable splitter, as a tab next to the inspected one, or in a window of their own. See [DevTools](#devtools). |
 | `PanelOverlay` | Modal panel host: dims the window, centres its content, closes on a backdrop click or Escape. See [History page](#history-page). |
-| `WebTabs` | Non-visual tab manager: one `CefWebView` per tab, stacked, only the current one visible. `views`, `count`, `currentIndex`, `currentView`, `homeUrl`, `viewDelegate` (a `Component` deriving from `CefWebView`), `openPopupsInNewTabs`, `closeOnRequest`, `userScriptStore` (a `UserScriptStore` injected into every tab), `historyStore` (a `HistoryStore` recording every tab's visits), `siteSettings` (a `SiteSettings` enforced in every tab) and `zoomPolicy` (`"origin"`, the default: zoom is remembered per site; `"tab"`: every tab keeps its own zoom; see [Site settings](#site-settings)). `openTab(url, background, index, properties)` (`properties` are set on the new view, e.g. `{ discarded: true, title: "…" }`), `closeTab(index)`, `moveTab(from, to)`, `closeAll()`, `indexOf(view)`, `discard(index)` (frees a background tab's browser; it reloads when selected), `urls()`, `restore(entries, current, { lazy, append })` (entries are URLs or `{ url, title, icon, zoom, muted }`; `lazy` opens background tabs discarded; returns the new views). The current tab is never discarded. Signals `tabOpened`, `tabClosed(view, index)`, `lastTabClosed`, `sessionChanged`, `contextMenuRequested(view, ...)`; set `interceptJavaScriptDialogs` / `interceptPermissions` / `interceptFileDialogs` / `interceptDownloads` to receive every tab's requests as `javaScriptDialogRequested(view, dialog)`, `permissionRequested(view, request)`, `fileDialogRequested(view, request)`, `downloadRequested(view, download)`. |
+| `WebTabs` | Non-visual tab manager: one `WebView` per tab, stacked, only the current one visible. `views`, `count`, `currentIndex`, `currentView`, `homeUrl`, `viewDelegate` (a `Component` deriving from `CefWebView`, for Chromium tabs), engines (`defaultEngine`, `engineFor`, `viewDelegates`, `availableEngines`, `engineAvailable(name)`, `setEngine(index, engine)`: see [Servo tabs](#servo-tabs-in-the-browser)), `openPopupsInNewTabs`, `closeOnRequest`, `userScriptStore` (a `UserScriptStore` injected into every tab), `historyStore` (a `HistoryStore` recording every tab's visits), `siteSettings` (a `SiteSettings` enforced in every tab) and `zoomPolicy` (`"origin"`, the default: zoom is remembered per site; `"tab"`: every tab keeps its own zoom; see [Site settings](#site-settings)). `openTab(url, background, index, properties)` (`properties` are set on the new view, e.g. `{ discarded: true, title: "…" }`), `closeTab(index)`, `moveTab(from, to)`, `closeAll()`, `indexOf(view)`, `discard(index)` (frees a background tab's browser; it reloads when selected), `urls()`, `restore(entries, current, { lazy, append })` (entries are URLs or `{ url, title, icon, zoom, muted, engine }`; `lazy` opens background tabs discarded; returns the new views). The current tab is never discarded. Signals `tabOpened`, `tabClosed(view, index)`, `tabReplaced(oldView, view, index)` (`setEngine`), `lastTabClosed`, `sessionChanged`, `contextMenuRequested(view, ...)`; set `interceptJavaScriptDialogs` / `interceptPermissions` / `interceptFileDialogs` / `interceptDownloads` to receive every tab's requests as `javaScriptDialogRequested(view, dialog)`, `permissionRequested(view, request)`, `fileDialogRequested(view, request)`, `downloadRequested(view, download)`. |
 | `TabStrip` | Horizontal tab bar for a `WebTabs` (`tabs`, required): click selects, middle click or × closes, + emits `newTabRequested()`, right click emits `contextMenuRequested(index, x, y)` (strip coordinates). Discarded tabs are dimmed. `maxTabWidth`, `minTabWidth`. |
 | `SessionStore` | Saves and restores a `WebTabs`' tabs and a `BrowserController`'s recently closed tabs. See [Sessions](#sessions). |
 | `RecentlyClosedMenu` | Menu of a `BrowserController`'s (`controller`) recently closed tabs; a click reopens one. See [Sessions](#sessions). |
@@ -1868,6 +1868,43 @@ permission and file-chooser requests, downloads, find in page, favicons,
 DevTools, IME composition, touch, a `stop()`, discarding. Hardware-accelerated rendering
 (sharing a GL context with Qt) would remove the CPU copy. Servo itself has
 [web compatibility gaps](https://servo.org/wpt/).
+
+### Servo tabs in the browser
+
+With `ServoQml` installed, `WebTabs` (and so `Browser`) opens Servo tabs
+next to Chromium ones: the same tab strip, address bar, find bar, history,
+sessions and actions drive both. A tab's engine is chosen when it opens:
+
+```qml
+Browser {
+    defaultEngine: "chromium"                       // new tabs
+    // Per-site choice: (url) => engine name, or "" for defaultEngine.
+    engineFor: url => url.toString().startsWith("https://servo.org") ? "servo" : ""
+}
+// browser.controller.openTab(url, { engine: "servo" })
+// browser.navigate(url, { newTab: true, engine: "servo" })
+// browser.tabs.setEngine(index, "chromium")        // reopen a tab in another engine
+```
+
+- `WebTabs.availableEngines` lists the engines that can open tabs
+  (`["chromium", "servo"]` when `ServoQml` loads; Components does not
+  import it, so a build without Servo works unchanged). `viewDelegates`
+  adds your own: `{ myengine: Component { MyWebView {} } }` for any
+  `WebView` subclass.
+- Actions: `engine.chromium` and `engine.servo` ("Reopen tab in ..." in
+  the command palette) and `engine.set` (`{ engine, index }`) move a tab
+  to another engine, keeping its URL, title, icon and zoom
+  (`WebTabs.tabReplaced`). `tab.new` takes `{ engine }`. Tabs in an engine
+  other than `defaultEngine` show its name after the address field; click
+  it to go back.
+- Sessions, recently closed tabs and duplicated tabs keep their engine
+  (`engine` in the saved entries). Servo tabs can be discarded and restore
+  lazily like Chromium ones.
+- What a Servo tab lacks turns itself off through `WebView.supports()`:
+  DevTools (`devtools.*` actions disabled), userscripts (not attached),
+  "Clear cookies and site data", pushState history entries, decision
+  requests (Servo answers them itself). Link hints, `focusInput` and
+  `scrollPage` run their page script through `evaluateJavaScript`.
 
 ## Environment variables
 

@@ -45,7 +45,7 @@ QtObject {
     property int maxIconLength: 4096
 
     // The session read at startup ({ tabs: [{ url, title, icon, zoom, muted,
-    // internal }], current, closed, savedAt }) until restore() uses it, or null.
+    // engine, internal }], current, closed, savedAt }) until restore() uses it, or null.
     readonly property var saved: _saved
     readonly property bool hasSavedSession: _saved !== null && _saved.tabs.length > 0
     // The previous run did not end cleanly (the file is still marked running).
@@ -56,9 +56,9 @@ QtObject {
     // The current state, as it is saved.
     // DevTools tabs are left out: what they inspect is gone after a restart.
     function snapshot() {
-        const views = tabs ? tabs.views.filter(v => !!v && v.devToolsFor === null) : []
+        const views = tabs ? tabs.views.filter(v => !!v && !v.devToolsFor) : []
         let current = tabs ? tabs.currentView : null
-        if (current && current.devToolsFor !== null) current = current.devToolsFor
+        if (current && !!current.devToolsFor) current = current.devToolsFor
         let index = current ? views.indexOf(current) : -1
         if (index < 0) index = tabs ? Math.min(tabs.currentIndex, views.length - 1) : 0
         return {
@@ -125,6 +125,7 @@ QtObject {
         const internal = u !== "" && isInternalUrl(u)
         const e = internal ? { url: "", internal: true } : { url: u }
         if (v.title) e.title = v.title
+        if (tabs && v.engine !== tabs.defaultEngine) e.engine = v.engine
         if (internal) return e
         const icon = _iconString(v.icon)
         if (icon) e.icon = icon

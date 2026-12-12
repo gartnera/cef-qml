@@ -7,6 +7,7 @@
 #include <QUrl>
 
 #include <atomic>
+#include <optional>
 
 #include "servo_qml.h"
 #include "webview.h"
@@ -62,6 +63,9 @@ class ServoWebView : public WebView {
   void setUrl(const QUrl& url) override;
   void setZoomFactor(double zoom) override;
   void setActive(bool active) override;
+  // Frees the Servo view (and its frame); `url`, `title` and `zoomFactor`
+  // stay. Setting it back to false, or reload(), loads `url` again.
+  void setDiscarded(bool discarded) override;
 
   void goBack() override;
   void goForward() override;
@@ -108,6 +112,7 @@ class ServoWebView : public WebView {
 
  private:
   void ensureView();
+  void freeView();
   void syncSize();
   qreal dpr() const;
   void sendKeyEvent(bool down, int key, Qt::KeyboardModifiers mods, const QString& text,
@@ -140,6 +145,8 @@ class ServoWebView : public WebView {
   // report its title and load status; they are ignored until Servo reports
   // another URL.
   bool m_skipBlank = false;
+  std::optional<QString> m_titleWhileSkipping;
+  int m_statusWhileSkipping = -1;  // SERVO_QML_LOAD_*, -1: none
   QSize m_viewSize;  // device pixels last given to Servo
   qreal m_viewScale = 0;
 

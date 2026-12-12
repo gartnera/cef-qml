@@ -142,7 +142,7 @@ FocusScope {
     // Deletes the origin's cookies and storage (DevTools
     // Storage.clearDataForOrigin); callback(ok, error).
     function clearSiteData(callback) {
-        if (!view || origin === "" || origin === "file://") return false
+        if (!view || origin === "" || origin === "file://" || !view.supports("cdp")) return false
         const o = origin
         view.devToolsMethod("Storage.clearDataForOrigin", { origin: o, storageTypes: "all" }, (r, err) => {
             _status = err ? "Could not clear site data: " + err : "Cookies and site data cleared"
@@ -423,6 +423,7 @@ FocusScope {
                 Button {
                     objectName: "siteInfoClearData"
                     visible: info.showClearData && info.origin !== "" && info.origin !== "file://"
+                             && !!info.view && info.view.supports("cdp")
                     text: "Clear cookies and site data"
                     danger: true
                     onClicked: info.clearSiteData()

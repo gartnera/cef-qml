@@ -59,13 +59,35 @@ ActionRegistry {
     // tab.*
     BrowserAction {
         name: "tab.new"; text: "New tab"
-        description: "Open a tab (args: { url, background, index }); without a url, the home page with the address field focused."
+        description: "Open a tab (args: { url, background, index, engine }); without a url, the home page with the address field focused."
         defaultShortcuts: ["Ctrl+T"]
         enabled: acts.controller !== null
         onTriggered: args => {
-            acts.controller.openTab(args.url, { background: !!args.background, index: args.index })
+            acts.controller.openTab(args.url, { background: !!args.background, index: args.index,
+                                                engine: args.engine })
             if (args.url === undefined && !args.background && acts.addressField) acts.addressField.focusAndSelect()
         }
+    }
+    // engine.*: which web engine a tab uses (WebTabs.availableEngines).
+    BrowserAction {
+        name: "engine.set"; text: "Reopen tab in engine"
+        description: "Reopen the current tab (args: { engine, index }) in another web engine (\"chromium\", \"servo\"), keeping its URL; back/forward history and page state are lost."
+        enabled: acts.hasView
+        // Needs an engine: the palette lists engine.chromium / engine.servo.
+        showInPalette: false
+        onTriggered: args => acts.controller.tabs.setEngine(args.index, args.engine)
+    }
+    BrowserAction {
+        name: "engine.chromium"; text: "Reopen tab in Chromium"
+        enabled: acts.hasView && acts.view.engine !== "chromium"
+        onTriggered: acts.controller.tabs.setEngine(-1, "chromium")
+    }
+    BrowserAction {
+        name: "engine.servo"; text: "Reopen tab in Servo"
+        description: "Reopen the current tab in Servo (needs the ServoQml module, -Dservo=enabled)."
+        enabled: acts.hasView && acts.view.engine !== "servo" && acts.controller.tabs !== null
+                 && acts.controller.tabs.availableEngines.indexOf("servo") >= 0
+        onTriggered: acts.controller.tabs.setEngine(-1, "servo")
     }
     BrowserAction {
         name: "tab.close"; text: "Close tab"
@@ -404,14 +426,14 @@ ActionRegistry {
         name: "devtools.toggle"; text: "Developer tools"
         description: "Show or hide the DevTools of the current tab (args: { view }); in a DevTools tab, close it."
         defaultShortcuts: ["F12", "Ctrl+Shift+I"]
-        checked: acts.hasView && (acts.view.hasDevTools || acts.view.devToolsFor !== null)
-        enabled: acts.hasView && acts.devTools !== null
+        checked: acts.hasView && (acts.view.hasDevTools || !!acts.view.devToolsFor)
+        enabled: acts.hasView && acts.devTools !== null && acts.view.supports("devtools")
         onTriggered: args => acts.devTools.toggle(args.view || acts.view)
     }
     BrowserAction {
         name: "devtools.inspect"; text: "Inspect element"
         description: "Open DevTools and reveal the element at args.x, args.y (view coordinates) of args.view (default: the current tab) in the Elements panel."
-        enabled: acts.hasView && acts.devTools !== null
+        enabled: acts.hasView && acts.devTools !== null && acts.view.supports("devtools")
         // Needs a point: the context menu's "Inspect" passes the click.
         showInPalette: false
         onTriggered: args => acts.devTools.inspect(args.x || 0, args.y || 0, args.view || acts.view)
