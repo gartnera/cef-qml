@@ -21,6 +21,9 @@
 #include <QLoggingCategory>
 #include <QQuickWindow>
 #include <QSGTexture>
+#include <QOpenGLContext>
+#include <QSGRendererInterface>
+#include <QtQuick/qsgtexture_platform.h>
 
 #include <algorithm>
 #include <cmath>
@@ -111,8 +114,26 @@ CefString cefstr(const QString& s) {
 
 class RootNode : public QSGNode {
  public:
+  ~RootNode() override {
+    for (QSGTexture* t : std::as_const(gpuTextures))
+      delete t;
+  }
+  // Wrappers of DmabufImporter textures, by GL name (rebuilt on resize).
+  QSGTexture* gpuTexture(QQuickWindow* window, unsigned int name, QSize size) {
+    QSGTexture*& t = gpuTextures[name];
+    if (t && t->textureSize() != size) {
+      delete t;
+      t = nullptr;
+    }
+    if (!t)
+      t = QNativeInterface::QSGOpenGLTexture::fromNative(name, window, size,
+                                                         QQuickWindow::TextureHasAlphaChannel);
+    return t;
+  }
+
   FrameNode* view = nullptr;
   FrameNode* popup = nullptr;
+  QHash<unsigned int, QSGTexture*> gpuTextures;
 };
 
 QString qstr(const CefString& s) {
@@ -402,6 +423,10 @@ void CefWebView::releaseBrowser() {
 
   m_view = QImage();
   m_popup = QImage();
+  if (m_gpuView)
+    m_gpuView->clearFrame();
+  if (m_gpuPopup)
+    m_gpuPopup->clearFrame();
   m_popupVisible = false;
   m_popupRect = m_popupOriginalRect = QRect();
   update();
@@ -435,6 +460,12 @@ void CefWebView::createBrowser() {
 
   CefWindowInfo windowInfo;
   windowInfo.SetAsWindowless(0);
+  if (DmabufImporter::enabled()) {
+    // Frames arrive as dmabufs in OnAcceleratedPaint.
+    windowInfo.shared_texture_enabled = true;
+    m_gpuView = std::make_unique<DmabufImporter>();
+    m_gpuPopup = std::make_unique<DmabufImporter>();
+  }
 
   CefBrowserSettings settings;
   settings.windowless_frame_rate = m_frameRate;
@@ -899,10 +930,30 @@ void CefWebView::cefPaint(bool popup, const void* buffer, int width, int height,
   update();
 }
 
+void CefWebView::cefAcceleratedPaint(bool popup, const DmabufImporter::Frame& frame) {
+  DmabufImporter* importer = popup ? m_gpuPopup.get() : m_gpuView.get();
+  QQuickWindow* w = window();
+  if (!importer || !w)
+    return;
+  auto* sgContext = static_cast<QOpenGLContext*>(w->rendererInterface()->getResource(
+      w, QSGRendererInterface::OpenGLContextResource));
+  if (!sgContext)
+    return;  // scene graph not initialized yet: drop the frame
+  if (!importer->import(sgContext, frame))
+    return;
+  if (!popup) {
+    m_frameCount++;
+    Q_EMIT frameSwapped();
+  }
+  update();
+}
+
 void CefWebView::cefPopupShow(bool show) {
   m_popupVisible = show;
   if (!show) {
     m_popup = QImage();
+    if (m_gpuPopup)
+      m_gpuPopup->clearFrame();
     m_popupRect = m_popupOriginalRect = QRect();
     m_popupDamage = QRegion();
     update();
@@ -928,7 +979,8 @@ void CefWebView::cefPopupSize(const QRect& rect) {
 
 QSGNode* CefWebView::updatePaintNode(QSGNode* old, UpdatePaintNodeData*) {
   auto* root = static_cast<RootNode*>(old);
-  if (m_view.isNull()) {
+  const bool gpu = m_gpuView && m_gpuView->hasFrame();
+  if (m_view.isNull() && !gpu) {
     delete root;  // discarded: show nothing rather than a stale frame
     return nullptr;
   }
@@ -943,22 +995,32 @@ QSGNode* CefWebView::updatePaintNode(QSGNode* old, UpdatePaintNodeData*) {
     root->appendChildNode(root->view);
     m_viewDamage = QRect(QPoint(), m_view.size());
   }
-  if (!m_viewDamage.isEmpty() || opaque != m_viewOpaque) {
+  QSize viewSize = m_view.size();
+  if (gpu) {
+    const unsigned int name = m_gpuView->takeFront(&viewSize);
+    root->view->setExternalTexture(root->gpuTexture(window(), name, viewSize));
+  } else if (!m_viewDamage.isEmpty() || opaque != m_viewOpaque) {
     root->view->setImage(window(), m_view, m_viewDamage, opaque);
     m_viewDamage = QRegion();
     m_viewOpaque = opaque;
   }
-  root->view->setRect(0, 0, m_view.width() / dpr, m_view.height() / dpr);
+  root->view->setRect(0, 0, viewSize.width() / dpr, viewSize.height() / dpr);
   reportFramePath(FrameNode::pathName(root->view->path()));
 
-  const bool showPopup = m_popupVisible && !m_popup.isNull() && !m_popupRect.isEmpty();
+  const bool gpuPopup = m_gpuPopup && m_gpuPopup->hasFrame();
+  const bool showPopup =
+      m_popupVisible && (!m_popup.isNull() || gpuPopup) && !m_popupRect.isEmpty();
   if (showPopup) {
     if (!root->popup) {
       root->popup = new FrameNode;
       root->appendChildNode(root->popup);
       m_popupDamage = QRect(QPoint(), m_popup.size());
     }
-    if (!m_popupDamage.isEmpty()) {
+    if (gpuPopup) {
+      QSize popupSize;
+      const unsigned int name = m_gpuPopup->takeFront(&popupSize);
+      root->popup->setExternalTexture(root->gpuTexture(window(), name, popupSize));
+    } else if (!m_popupDamage.isEmpty()) {
       root->popup->setImage(window(), m_popup, m_popupDamage, opaque);
       m_popupDamage = QRegion();
     }

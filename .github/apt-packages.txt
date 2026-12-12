@@ -7,6 +7,8 @@ ninja-build
 g++
 pkg-config
 python3
+# EGL headers: CEF_QML_ACCELERATED_PAINT (dmabuf frames)
+libegl-dev
 
 # Qt
 qt6-base-dev

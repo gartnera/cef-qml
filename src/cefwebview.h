@@ -11,6 +11,9 @@
 #include <QVariant>
 
 #include <functional>
+#include <memory>
+
+#include "dmabufimporter.h"
 #include <QQuickItem>
 #include <QRect>
 #include <QUrl>
@@ -220,6 +223,8 @@ class CefWebView : public WebView {
   // frame of the same size.
   void cefPaint(bool popup, const void* buffer, int width, int height,
                 const QRegion& dirty);
+  // GPU frame (CEF_QML_ACCELERATED_PAINT), copied before returning.
+  void cefAcceleratedPaint(bool popup, const DmabufImporter::Frame& frame);
   void cefPopupShow(bool show);
   void cefPopupSize(const QRect& rect);
   void cefAddressChange(const QUrl& url);
@@ -299,6 +304,9 @@ class CefWebView : public WebView {
   QRect m_popupOriginalRect;  // as requested by Chromium, DIP
   // Changed since updatePaintNode() last uploaded (an empty region: none).
   QRegion m_viewDamage;
+  // GPU frames (CEF_QML_ACCELERATED_PAINT); null on the OnPaint path.
+  std::unique_ptr<DmabufImporter> m_gpuView;
+  std::unique_ptr<DmabufImporter> m_gpuPopup;
   QRegion m_popupDamage;
   bool m_viewOpaque = true;
   int m_clickCount = 1;

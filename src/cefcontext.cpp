@@ -1,5 +1,7 @@
 #include "cefcontext.h"
 
+#include "dmabufimporter.h"
+
 #include "cefclient.h"
 #include "requests.h"
 
@@ -77,8 +79,10 @@ class CefQmlApp : public CefApp, public CefBrowserProcessHandler {
                                        m_ozonePlatform.toStdString());
 
     // We read frames back through CefRenderHandler::OnPaint, so GPU
-    // compositing only adds a GPU->CPU copy (OBS does the same).
-    if (!qEnvironmentVariableIsSet("CEF_QML_ENABLE_GPU_COMPOSITING"))
+    // compositing only adds a GPU->CPU copy (OBS does the same). GPU frames
+    // (CEF_QML_ACCELERATED_PAINT) need it.
+    if (!qEnvironmentVariableIsSet("CEF_QML_ENABLE_GPU_COMPOSITING") &&
+        !DmabufImporter::enabled())
       commandLine->AppendSwitch("disable-gpu-compositing");
 
     // Embedded browsers should not nag about restoring sessions, etc.

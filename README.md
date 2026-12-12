@@ -246,7 +246,7 @@ Button { visible: view.supports("find"); onClicked: view.find("needle") }
 |---|---|
 | `engine` | `"chromium"`, `"servo"`, ... |
 | `features`, `supports(name)` | The optional parts of `WebView` the view implements: `"find"`, `"edit"` (`copy()`, `paste()`, ...), `"history"` (`navigationHistory()`), `"stop"`, `"audio"` (`audioMuted`), `"discard"`, `"security"` (`secure`, `certificate`), `"editableFocus"`, `"contextMenu"`, `"icon"`, `"tooltip"`, `"fullscreen"`, and engine-specific ones (`CefWebView`: `"devtools"`, `"userScripts"`, `"requests"`, `"cdp"`). Calls into a missing part do nothing (`find()` reports no matches, `navigationHistory()` is empty, ...). |
-| Properties | `url`, `title`, `icon`, `loading`, `loadProgress`, `canGoBack`, `canGoForward`, `hoveredUrl`, `tooltip`, `zoomFactor`, `audioMuted`, `fullscreen`, `active`, `ready`, `frameCount`, `discarded`, `editableFocused`, `secure`, `certificate`: as described for `CefWebView` below. |
+| Properties | `url`, `title`, `icon`, `loading`, `loadProgress`, `canGoBack`, `canGoForward`, `hoveredUrl`, `tooltip`, `zoomFactor`, `audioMuted`, `fullscreen`, `active`, `ready`, `frameCount`, `framePath`, `discarded`, `editableFocused`, `secure`, `certificate`: as described for `CefWebView` below. |
 | Methods | `goBack()`, `goForward()`, `reload()`, `reloadIgnoringCache()`, `stop()`, `navigationHistory()`, `goToHistoryEntry(i)`, `loadHtml(html)`, `runJavaScript(script)`, `evaluateJavaScript(script, callback)`, `find()`, `stopFinding()`, `copy()`, `cut()`, `paste()`, `selectAll()`, `undo()`, `redo()`, `sendMouseClick()`, `sendMouseMove()`, `sendMouseWheel()`, `sendKey()`. |
 | Signals | `newWindowRequested(url, userGesture, background)`, `navigationRequested(url, userGesture, isRedirect)`, `loadStarted(url)`, `loadFailed(errorCode, errorText, failedUrl)`, `loadFinished(url, httpStatusCode)`, `consoleMessage(level, message, source, line)`, `closeRequested()`, `contextMenuRequested(x, y, linkUrl, selectedText, editable)`, `renderProcessTerminated(status, reason)`, `findResult(count, activeMatch, finalUpdate)`. |
 
@@ -283,6 +283,7 @@ page while user scripts are registered, then loads `url`.
 | `ready` | bool | read-only | The underlying CEF browser exists. |
 | `discarded` | bool | read/write | `true` frees the browser (memory, processes) but keeps `url`, `title`, `icon`, `zoomFactor`, `audioMuted` and `userScripts`; `false` (or `reload()`) creates it again and loads `url`. Declared `true`, no browser is created until it turns `false`. Back/forward history and page state are lost; pending `devToolsMethod`/`evaluateJavaScript` calls are dropped, so re-run setup on `discardedChanged()`. |
 | `frameCount` | int | read-only | Frames received so far (notifies through `frameSwapped`). |
+| `framePath` | string | read-only | How frames reach the screen (see [Frame path](#frame-path)): `"image"`, `"gl-texture"` or `"external"`; `""` before the first frame. |
 | `userScripts` | list&lt;string&gt; | read/write | JavaScript sources run in every new document before the page's own scripts (`Page.addScriptToEvaluateOnNewDocument`). |
 | `secure` | bool | read-only | Connection security of the current page: `true` for https (or wss) with a valid certificate and no mixed content. Updated as the page loads (`securityChanged()`). |
 | `certificate` | object | read-only | Certificate summary of the current page, `{}` for non-TLS pages: `{ subject, issuer, organization, validFrom, validTo (Date), errors (["date-invalid", "authority-invalid", ...]), mixedContent (bool), protocol ("TLS 1.3") }`. |
@@ -1841,7 +1842,7 @@ fills it in:
 | Member | |
 |---|---|
 | `engine`, `features` | `"servo"`; `features` is empty: none of the optional parts yet. |
-| `url`, `title`, `loading`, `loadProgress`, `canGoBack`, `canGoForward`, `hoveredUrl`, `zoomFactor`, `active`, `ready`, `frameCount` | `loadProgress` is 0.1 / 0.5 / 1 (started, `<head>` parsed, complete). |
+| `url`, `title`, `loading`, `loadProgress`, `canGoBack`, `canGoForward`, `hoveredUrl`, `zoomFactor`, `active`, `ready`, `frameCount`, `framePath` | `loadProgress` is 0.1 / 0.5 / 1 (started, `<head>` parsed, complete). |
 | `goBack()`, `goForward()`, `reload()`, `loadHtml(html)` | |
 | `runJavaScript(script)`, `evaluateJavaScript(script, callback)` | `callback(result, error)`; results are JSON-like values, DOM nodes become strings such as `"[object Element]"`. Promises are not awaited. |
 | `sendMouseClick()`, `sendMouseMove()`, `sendMouseWheel()`, `sendKey()` | |
@@ -1915,6 +1916,8 @@ Browser {
 | `CEF_QML_FLAGS` | Extra Chromium switches, e.g. `"--enable-features=Foo --force-device-scale-factor=2"`. |
 | `CEF_QML_OZONE_PLATFORM` | Chromium's Ozone platform. Default: `x11` under the Qt `xcb` platform, `headless` otherwise (including Wayland). |
 | `CEF_QML_ENABLE_GPU_COMPOSITING` | Set to keep GPU compositing (disabled by default: frames are read back on the CPU anyway). |
+| `CEF_QML_ACCELERATED_PAINT` | `1`: take CEF's frames as GPU buffers (dmabuf), no CPU copy; experimental, see [Frame path](#frame-path). |
+| `CEFQML_FRAME_UPLOAD` | `image`: upload whole CPU frames into a new texture each frame (the pre-FrameNode path), for comparison. |
 | `CEF_QML_RUNTIME_DIR` | Directory holding `libcef.so`'s resources, `locales/` and `cef-qml-helper`. Default: the directory of the loaded `libcef.so`. |
 | `CEF_QML_LOG_FILE` | Write CEF's log there. |
 | `CEF_QML_VERBOSE` | Log at INFO level instead of ERROR. |
@@ -1926,6 +1929,39 @@ Browser {
 Qt logging: the plugin logs under the category `cefqml`
 (`QT_LOGGING_RULES="cefqml.info=true"`).
 
+## Frame path
+
+Every engine renders off-screen; its frames become a texture in the Qt
+Quick scene graph. `WebView.framePath` says which way a view's frames take:
+
+| `framePath` | When | Cost per frame |
+|---|---|---|
+| `gl-texture` | Qt Quick renders with OpenGL (default on Wayland, X11, eglfs) | CPU copy of the changed rows out of the engine's buffer, upload of those rows into one persistent texture (`glTexSubImage2D`). |
+| `image` | Any other scene graph backend (software, Vulkan, ...), or `CEFQML_FRAME_UPLOAD=image` | Whole-frame copy, a new texture from the whole image. |
+| `external` | `CefWebView` with `CEF_QML_ACCELERATED_PAINT=1` | No CPU copy: Chromium composites on the GPU and hands over a dmabuf, which is copied GPU-to-GPU into a texture shared with the scene graph. |
+
+Chromium reports which rectangles changed (`OnPaint`'s dirty rects); Servo
+hands over whole frames, which are compared row by row so only the changed
+bands are uploaded.
+
+`CEF_QML_ACCELERATED_PAINT=1` is **experimental**: it needs a GPU usable by
+Chromium's GPU process, Qt Quick on OpenGL over EGL (Wayland, eglfs, or
+`QT_XCB_GL_INTEGRATION=xcb_egl` on X11) and `EGL_EXT_image_dma_buf_import`.
+When those are missing the plugin logs why (category `cefqml.dmabuf`) and
+keeps CPU frames; when Chromium cannot start its GPU process it falls back
+to software compositing and CPU frames by itself. It has not been validated
+on GPU hardware by CI (the CI machines have none).
+
+`scripts/bench-frames.qml` measures a path:
+
+```sh
+time qml6 scripts/bench-frames.qml -- --engine=chromium --scene=full --seconds=10
+time env CEF_QML_ACCELERATED_PAINT=1 qml6 scripts/bench-frames.qml -- --scene=full
+```
+
+It prints the engine's and the window's frames per second and `framePath`;
+`time` gives the CPU used by the whole process tree.
+
 ## Limitations
 
 - **glibc malloc only.** `libcef.so` carries Chromium's allocator shim, which
@@ -1933,8 +1969,9 @@ Qt logging: the plugin logs under the category `cefqml`
   (jemalloc, tcmalloc, mimalloc, ...) crash, so the plugin refuses to start
   CEF there. This is why **Quickshell is not supported** (it links jemalloc).
 - **Off-screen rendering only.** Pages are rendered by Chromium into memory
-  and drawn as a Qt Quick texture (CPU copy per frame); there are no native
-  child windows. Chromium's own popups and menus (context menu, permission
+  and drawn as a Qt Quick texture (a CPU copy of the changed area per frame,
+  unless `CEF_QML_ACCELERATED_PAINT` is on; see [Frame path](#frame-path));
+  there are no native child windows. Chromium's own popups and menus (context menu, permission
   bubbles, file pickers, ...) do not exist: the host decides through the
   request signals.
 - **Headless Ozone by default.** Off-screen browsers never create native

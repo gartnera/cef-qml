@@ -1,11 +1,14 @@
 #include "cefclient.h"
 
+#include "dmabufimporter.h"
+
 #include "cefcontext.h"
 
 #include <QGuiApplication>
 #include <QQuickWindow>
 #include <QScreen>
 
+#include <algorithm>
 #include <string_view>
 
 #include "include/cef_task.h"
@@ -492,6 +495,37 @@ void CefQmlClient::OnPaint(CefRefPtr<CefBrowser>, PaintElementType type,
   for (const CefRect& r : dirtyRects)
     dirty += qrect(r);
   m_view->cefPaint(type == PET_POPUP, buffer, width, height, dirty);
+}
+
+void CefQmlClient::OnAcceleratedPaint(CefRefPtr<CefBrowser>, PaintElementType type,
+                                      const RectList&,
+                                      const CefAcceleratedPaintInfo& info) {
+  if (!m_view)
+    return;
+  DmabufImporter::Frame frame;
+  frame.width = info.extra.coded_size.width;
+  frame.height = info.extra.coded_size.height;
+  const cef_rect_t& visible = info.extra.visible_rect;
+  if (visible.width > 0 && visible.height > 0) {
+    frame.visibleX = visible.x;
+    frame.visibleY = visible.y;
+    frame.visibleWidth = visible.width;
+    frame.visibleHeight = visible.height;
+  } else {
+    frame.visibleWidth = frame.width;
+    frame.visibleHeight = frame.height;
+  }
+  // DRM fourccs (drm_fourcc.h), little endian component order.
+  frame.fourcc = info.format == CEF_COLOR_TYPE_RGBA_8888 ? 0x34324241u   // ABGR8888
+                                                         : 0x34325241u;  // ARGB8888
+  frame.modifier = info.modifier;
+  frame.planeCount = std::min(info.plane_count, 4);
+  for (int i = 0; i < frame.planeCount; ++i) {
+    frame.planes[i].fd = info.planes[i].fd;
+    frame.planes[i].stride = info.planes[i].stride;
+    frame.planes[i].offset = info.planes[i].offset;
+  }
+  m_view->cefAcceleratedPaint(type == PET_POPUP, frame);
 }
 
 bool CefQmlClient::StartDragging(CefRefPtr<CefBrowser>, CefRefPtr<CefDragData>,

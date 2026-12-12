@@ -13,9 +13,17 @@ Notes for contributors (human or agent). Read this before changing anything.
     A new engine derives from it, sets `m_url`/`m_title`/... (or calls
     `updateLoading()`, ...) and emits the signals, and lists what it
     implements in `features()`.
+  - `core/framenode.*` — `FrameNode`, the scene graph node every engine
+    returns from `updatePaintNode()`: CPU frames plus their changed region
+    go into one persistent GL texture (dirty rows only) on OpenGL, through
+    `createTextureFromImage()` elsewhere; GPU textures are shown as is
+    (`setExternalTexture`). Report its `path()` with `reportFramePath()`.
   - `cefcontext.*` — process-wide CEF init/shutdown, the external message
     pump (driven by a Qt timer), runtime-dir discovery, downloads list.
   - `cefclient.*` — `CefClient` implementation; forwards CEF callbacks to the view.
+  - `dmabufimporter.*` — `CEF_QML_ACCELERATED_PAINT`: copies the dmabufs of
+    `OnAcceleratedPaint` (valid only during the callback) into a ring of GL
+    textures shared with the scene graph's context, on the GUI thread.
   - `cefwebview.*` — `CefWebView` (QQuickItem): off-screen rendering into a
     scene-graph texture, input, navigation, DevTools-protocol scripting,
     clipboard bridge, about:blank bootstrap (see comments in the file).

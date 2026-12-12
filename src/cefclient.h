@@ -171,6 +171,9 @@ class CefQmlClient : public CefClient,
   void OnPaint(CefRefPtr<CefBrowser> browser, PaintElementType type,
                const RectList& dirtyRects, const void* buffer, int width,
                int height) override;
+  void OnAcceleratedPaint(CefRefPtr<CefBrowser> browser, PaintElementType type,
+                          const RectList& dirtyRects,
+                          const CefAcceleratedPaintInfo& info) override;
   bool StartDragging(CefRefPtr<CefBrowser> browser,
                      CefRefPtr<CefDragData> dragData,
                      DragOperationsMask allowedOps, int x, int y) override;
