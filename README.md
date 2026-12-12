@@ -1821,8 +1821,8 @@ QML_IMPORT_PATH=build /usr/lib/qt6/bin/qml examples/servo/main.qml -- https://se
 The first build downloads Servo's crates and a prebuilt SpiderMonkey and
 compiles the rest (about 2.6 GB in `build/servo-target`); later builds only
 relink. `-Dservo_lib=/path/to/libservo_qml.so` uses an already built library
-instead of cargo. `libservo_qml.so` installs next to `libcef.so`, the module
-into `<qml_dir>/ServoQml`.
+instead of cargo. `libservo_qml.so` and `servo-qml-host` install next to
+`libcef.so`, the module into `<qml_dir>/ServoQml`.
 
 ```qml
 import ServoQml
@@ -1841,7 +1841,8 @@ fills it in:
 
 | Member | |
 |---|---|
-| `engine`, `features` | `"servo"`; `features` is empty: none of the optional parts yet. |
+| `engine`, `features` | `"servo"`; `features` is `["discard"]`. |
+| `processMode` | `"process"` (Servo runs in `servo-qml-host`, the default) or `"in-process"` (`SERVO_QML_IN_PROCESS=1`). |
 | `url`, `title`, `loading`, `loadProgress`, `canGoBack`, `canGoForward`, `hoveredUrl`, `zoomFactor`, `active`, `ready`, `frameCount`, `framePath` | `loadProgress` is 0.1 / 0.5 / 1 (started, `<head>` parsed, complete). |
 | `goBack()`, `goForward()`, `reload()`, `loadHtml(html)` | |
 | `runJavaScript(script)`, `evaluateJavaScript(script, callback)` | `callback(result, error)`; results are JSON-like values, DOM nodes become strings such as `"[object Element]"`. Promises are not awaited. |
@@ -1849,25 +1850,37 @@ fills it in:
 | `loadStarted(url)`, `loadFinished(url, httpStatusCode)` | `httpStatusCode` is 0: Servo does not report it. |
 | `consoleMessage(level, message, source, line)` | `level` is a `WebView.ConsoleLevel` (`console.log` is `Info`); no source or line. |
 | `newWindowRequested(url, userGesture, background)` | target=_blank and `window.open` (always `true`, `false`); Servo was told no. Unconnected, the URL opens in the view. |
-| `renderProcessTerminated(status, reason)`, `crashed(reason)` | Servo reported a crash (`status` 0). |
+| `renderProcessTerminated(status, reason)`, `crashed(reason)` | Servo reported a crash, or its process died (`status` 0). After the process died the view is empty (`ready` false) until `reload()` or a new `url` starts a new Servo process. |
+| `discarded` | Frees the Servo view; `false` or `reload()` loads `url` again. |
 
 The rest of `WebView` is there but does nothing yet: `find()` reports no
-matches, `navigationHistory()` is empty, `audioMuted` and `discarded` stay
-`false`, `stop()` and the edit commands are no-ops.
+matches, `navigationHistory()` is empty, `audioMuted` stays `false`,
+`stop()` and the edit commands are no-ops.
 
-How it works: one Servo instance per process runs on the GUI thread, started
-by the first view and shut down when the application quits. Servo wakes Qt
-from its own threads and the GUI thread spins Servo's event loop. Each view
-renders into its own software (Mesa llvmpipe) GL context; frames are read
-back and uploaded as a texture, like CEF's. Servo's GL context is made
-current on the GUI thread, so Qt's context is released around every call
-into Servo.
+How it works: by default Servo runs in its own process, `servo-qml-host`
+(started by the first view, next to `libservo_qml.so`), so a Servo crash
+or a Servo allocator (it may use jemalloc) never takes the application down.
+The plugin talks to it over a Unix socket
+([`src/servo/ipc/protocol.h`](src/servo/ipc/protocol.h)): input, navigation
+and JavaScript go there, page state comes back, and frames arrive through
+shared memory (two `memfd` buffers per view, no copy over the socket). When
+the host dies, every view reports `renderProcessTerminated` and the next view
+(or `reload()`) starts a new one. Inside the host, Servo wakes the host's
+event loop from its own threads and the main thread spins Servo; each view
+renders into its own software (Mesa llvmpipe) GL context and frames are read
+back, as with CEF.
+
+`SERVO_QML_IN_PROCESS=1` loads `libservo_qml.so` into the application
+instead (Servo then runs on the GUI thread, can only start once, and a Servo
+crash is the application's). `SERVO_QML_HOST` names the host binary if it is
+not next to the plugin or in the runtime directory.
 
 Not there yet (Servo's embedding API has most of these, the wrapper does
 not expose them): JavaScript dialogs, `<select>` popups, context menus,
 permission and file-chooser requests, downloads, find in page, favicons,
-DevTools, IME composition, touch, a `stop()`, discarding. Hardware-accelerated rendering
-(sharing a GL context with Qt) would remove the CPU copy. Servo itself has
+DevTools, IME composition, touch, a `stop()`. Hardware-accelerated rendering
+(dmabufs from the host, like `CEF_QML_ACCELERATED_PAINT`) would remove the
+CPU copies. Servo itself has
 [web compatibility gaps](https://servo.org/wpt/).
 
 ### Servo tabs in the browser
@@ -1924,6 +1937,9 @@ Browser {
 | `CEF_QML_ALLOW_MALLOC_REPLACEMENT` | Start even though the process replaced `malloc` (see below; expect crashes). |
 | `SERVO_QML_PROFILE_DIR` | `ServoWebView` profile directory (cookies, local storage, cache). Default: none, storage is temporary. |
 | `SERVO_QML_CERTIFICATE_PATH` | PEM file of CA certificates for Servo to trust. |
+| `SERVO_QML_IN_PROCESS` | `1`: run Servo in the application's process instead of `servo-qml-host`. |
+| `SERVO_QML_HOST` | Path of `servo-qml-host` (default: next to the plugin, or in the runtime directory). |
+| `SERVO_QML_ALLOW_TEST_CRASH` | `1`: let `ServoWebView.crashEngineForTesting()` abort the Servo process (tests). |
 | `RUST_LOG` | Servo's log filter, e.g. `warn` (default: errors only). Servo also uses `http_proxy`, `https_proxy` and `no_proxy`. |
 
 Qt logging: the plugin logs under the category `cefqml`

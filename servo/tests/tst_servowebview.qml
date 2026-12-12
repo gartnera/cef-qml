@@ -17,6 +17,7 @@ Item {
     SignalSpy { id: newWindowSpy; target: view; signalName: "newWindowRequested" }
     SignalSpy { id: consoleSpy; target: view; signalName: "consoleMessage" }
     SignalSpy { id: loadSpy; target: view; signalName: "loadFinished" }
+    SignalSpy { id: terminatedSpy; target: view; signalName: "renderProcessTerminated" }
 
     // The engine-neutral base type (also registered by ServoQml).
     property WebView base: view
@@ -196,6 +197,37 @@ Item {
             tryVerify(() => Qt.colorEqual(grabImage(view).pixel(50, 325), "#ff00ff"), 10000, "box b repainted")
             compare(px(50, 25), Qt.color("#ffff00").toString(), "box a kept")
             compare(view.framePath, root.graphicsApi === GraphicsInfo.OpenGL ? "gl-texture" : "image")
+        }
+
+        // Out of process (the default), Servo dying takes its views with it,
+        // not the application: they report renderProcessTerminated, and
+        // reload() brings the page back in a new Servo process. Runs last:
+        // the other tests' Servo process is the one that dies.
+        function test_99_process_crash() {
+            if (view.processMode !== "process")
+                skip("Servo runs in process (SERVO_QML_IN_PROCESS=1)")
+            load("<title>before</title><body style='margin:0;background:rgb(0,0,255)'>")
+            terminatedSpy.clear()
+            view.crashEngineForTesting()
+            tryVerify(() => terminatedSpy.count > 0, 10000, "renderProcessTerminated")
+            tryCompare(view, "ready", false, 5000)
+            verify(String(terminatedSpy.signalArguments[0][1]).includes("Servo process"))
+            // Calls on the dead view are harmless.
+            view.goBack()
+            view.sendMouseMove(10, 10)
+            let done = false, error
+            view.evaluateJavaScript("1", (r, e) => { error = e; done = true })
+            tryVerify(() => done, 5000)
+            verify(error !== undefined)
+
+            loadSpy.clear()
+            view.reload()
+            tryCompare(view, "ready", true, 30000)
+            tryVerify(() => loadSpy.count > 0, 30000, "loaded again")
+            tryCompare(view, "title", "before", 10000)
+            compare(js("document.title"), "before")
+            tryVerify(() => Qt.colorEqual(grabImage(view).pixel(400, 300), "#0000ff"), 10000,
+                      "painted again")
         }
     }
 }

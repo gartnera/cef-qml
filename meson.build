@@ -104,11 +104,20 @@ endif
 
 # ServoWebView suite (servo/tests), on both platforms.
 if get_option('servo').enabled()
+  # Servo runs in servo-qml-host (the default) ...
   foreach mode : ['offscreen', 'wayland']
     test('servo-' + mode, run_tests,
       args: [meson.project_build_root(), mode],
-      env: ['TEST_INPUT=' + meson.current_source_dir() / 'servo' / 'tests'],
-      depends: [servo_plugin, servo_qmldir, servo_lib],
+      env: ['TEST_INPUT=' + meson.current_source_dir() / 'servo' / 'tests',
+            'SERVO_QML_ALLOW_TEST_CRASH=1'],
+      depends: [servo_plugin, servo_qmldir, servo_lib, servo_host],
       timeout: 300, is_parallel: false)
   endforeach
+  # ... or in the application's process.
+  test('servo-inprocess', run_tests,
+    args: [meson.project_build_root(), 'offscreen'],
+    env: ['TEST_INPUT=' + meson.current_source_dir() / 'servo' / 'tests' / 'tst_servowebview.qml',
+          'SERVO_QML_IN_PROCESS=1'],
+    depends: [servo_plugin, servo_qmldir, servo_lib],
+    timeout: 300, is_parallel: false)
 endif

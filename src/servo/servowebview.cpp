@@ -15,6 +15,7 @@
 #include <utility>
 
 #include "framenode.h"
+#include "servoapi.h"
 
 namespace {
 
@@ -192,6 +193,10 @@ ServoEngine* ServoEngine::instance() {
     g_engine = new ServoEngine;
     if (!g_engine->start())
       g_engine->m_shutDown = true;
+  } else if (!g_engine->m_shutDown && !servoApi()->running()) {
+    // The Servo process went away (out of process mode): start a new one.
+    if (!g_engine->start())
+      g_engine->m_shutDown = true;
   }
   return running();
 }
@@ -201,7 +206,7 @@ ServoEngine* ServoEngine::running() {
 }
 
 bool ServoEngine::start() {
-  if (!QCoreApplication::instance())
+  if (!QCoreApplication::instance() || !servoApi())
     return false;
   const QByteArray configDir = env("SERVO_QML_PROFILE_DIR");
   const QByteArray certs = env("SERVO_QML_CERTIFICATE_PATH");
@@ -215,12 +220,15 @@ bool ServoEngine::start() {
   bool ok;
   {
     QtGlGuard guard;
-    ok = servo_qml_init(&config);
+    ok = servoApi()->init(&config);
   }
   if (!ok) {
     qWarning("ServoWebView: Servo failed to start");
     return false;
   }
+  if (m_hooksInstalled)
+    return true;  // a restart
+  m_hooksInstalled = true;
   // Shut down while the event loop and the scene still exist; the post
   // routine covers applications that never emit aboutToQuit.
   connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, this,
@@ -246,7 +254,7 @@ void ServoEngine::spin() {
   if (m_shutDown)
     return;
   QtGlGuard guard;
-  servo_qml_spin();
+  servoApi()->spin();
 }
 
 void ServoEngine::attach(ServoWebView* view) {
@@ -267,7 +275,7 @@ void ServoEngine::shutdown() {
   for (ServoWebView* v : views)
     v->releaseServoView();
   QtGlGuard guard;
-  servo_qml_shutdown();
+  servoApi()->shutdown();
 }
 
 // --- ServoWebView --------------------------------------------------------
@@ -303,7 +311,7 @@ void ServoWebView::freeView() {
   ServoQmlView* view = std::exchange(m_view, nullptr);
   {
     QtGlGuard guard;
-    servo_qml_view_free(view);
+    servoApi()->view_free(view);
   }
   m_viewStarted = false;
   m_loadPending = false;
@@ -365,7 +373,7 @@ void ServoWebView::itemChange(ItemChange change, const ItemChangeData& value) {
     case ItemVisibleHasChanged:
       if (m_view) {
         QtGlGuard guard;
-        servo_qml_view_set_visible(m_view, value.boolValue && m_active);
+        servoApi()->view_set_visible(m_view, value.boolValue && m_active);
       }
       break;
     default:
@@ -385,7 +393,7 @@ void ServoWebView::ensureView() {
   const QByteArray url = m_url.isEmpty() ? QByteArray() : m_url.toEncoded();
   {
     QtGlGuard guard;
-    m_view = servo_qml_view_new(size.width(), size.height(), float(dpr()),
+    m_view = servoApi()->view_new(size.width(), size.height(), float(dpr()),
                                 url.isEmpty() ? nullptr : url.constData(), &s_callbacks, this);
   }
   if (!m_view) {
@@ -397,15 +405,15 @@ void ServoWebView::ensureView() {
   m_viewScale = dpr();
   if (!qFuzzyCompare(m_zoomFactor, 1.0)) {
     QtGlGuard guard;
-    servo_qml_view_set_zoom(m_view, float(m_zoomFactor));
+    servoApi()->view_set_zoom(m_view, float(m_zoomFactor));
   }
   if (hasActiveFocus()) {
     QtGlGuard guard;
-    servo_qml_view_set_focused(m_view, true);
+    servoApi()->view_set_focused(m_view, true);
   }
   if (!isVisible() || !m_active) {
     QtGlGuard guard;
-    servo_qml_view_set_visible(m_view, false);
+    servoApi()->view_set_visible(m_view, false);
   }
   engine->spinSoon();
   updateReady(true);
@@ -419,11 +427,11 @@ void ServoWebView::syncSize() {
   QtGlGuard guard;
   if (!qFuzzyCompare(scale, m_viewScale)) {
     m_viewScale = scale;
-    servo_qml_view_set_scale(m_view, float(scale));
+    servoApi()->view_set_scale(m_view, float(scale));
   }
   if (size != m_viewSize) {
     m_viewSize = size;
-    servo_qml_view_resize(m_view, size.width(), size.height());
+    servoApi()->view_resize(m_view, size.width(), size.height());
   }
 }
 
@@ -431,8 +439,12 @@ void ServoWebView::setUrl(const QUrl& url) {
   if (url == m_url)
     return;
   m_url = url;
-  if (m_view)
+  if (m_view) {
     load(url);
+  } else if (m_crashed) {
+    m_crashed = false;
+    ensureView();
+  }
   Q_EMIT urlChanged();
 }
 
@@ -443,7 +455,7 @@ void ServoWebView::load(const QUrl& url) {
   }
   const QByteArray u = url.toEncoded();
   QtGlGuard guard;
-  servo_qml_view_load(m_view, u.constData());
+  servoApi()->view_load(m_view, u.constData());
 }
 
 void ServoWebView::setZoomFactor(double zoom) {
@@ -452,7 +464,7 @@ void ServoWebView::setZoomFactor(double zoom) {
   m_zoomFactor = zoom;
   if (m_view) {
     QtGlGuard guard;
-    servo_qml_view_set_zoom(m_view, float(zoom));
+    servoApi()->view_set_zoom(m_view, float(zoom));
   }
   Q_EMIT zoomFactorChanged();
 }
@@ -460,13 +472,13 @@ void ServoWebView::setZoomFactor(double zoom) {
 void ServoWebView::goBack() {
   if (!m_view) return;
   QtGlGuard guard;
-  servo_qml_view_go_back(m_view);
+  servoApi()->view_go_back(m_view);
 }
 
 void ServoWebView::goForward() {
   if (!m_view) return;
   QtGlGuard guard;
-  servo_qml_view_go_forward(m_view);
+  servoApi()->view_go_forward(m_view);
 }
 
 void ServoWebView::reload() {
@@ -474,9 +486,23 @@ void ServoWebView::reload() {
     setDiscarded(false);
     return;
   }
+  if (!m_view && m_crashed) {
+    m_crashed = false;
+    ensureView();  // loads `url` in a new Servo process
+    return;
+  }
   if (!m_view) return;
   QtGlGuard guard;
-  servo_qml_view_reload(m_view);
+  servoApi()->view_reload(m_view);
+}
+
+void ServoWebView::crashEngineForTesting() {
+  if (servoApi() && servoApi()->crash_for_testing)
+    servoApi()->crash_for_testing();
+}
+
+QString ServoWebView::processMode() const {
+  return servoApiMode();
 }
 
 QStringList ServoWebView::features() const {
@@ -489,7 +515,7 @@ void ServoWebView::setActive(bool active) {
   m_active = active;
   if (m_view) {
     QtGlGuard guard;
-    servo_qml_view_set_visible(m_view, active && isVisible());
+    servoApi()->view_set_visible(m_view, active && isVisible());
   }
   Q_EMIT activeChanged();
 }
@@ -528,7 +554,7 @@ void ServoWebView::evaluateJavaScript(const QString& script, const QJSValue& cal
     return;
   }
   QtGlGuard guard;
-  servo_qml_view_evaluate_javascript(m_view, s.constData(), done, call);
+  servoApi()->view_evaluate_javascript(m_view, s.constData(), done, call);
 }
 
 // --- Frames and page state ---------------------------------------------
@@ -678,6 +704,17 @@ void ServoWebView::onNewWindow(void* user, const char* url) {
 void ServoWebView::onCrashed(void* user, const char* reason) {
   ServoWebView* v = self(user);
   const QString r = QString::fromUtf8(reason);
+  if (!servoApi()->running()) {
+    // The Servo process is gone with this view: drop it (outside of this
+    // callback); reload() or a new url starts a new process.
+    v->m_crashed = true;
+    QMetaObject::invokeMethod(v, [v] {
+      if (v->m_crashed && v->m_view) {
+        v->freeView();
+        v->updateLoading(false);
+      }
+    }, Qt::QueuedConnection);
+  }
   Q_EMIT v->renderProcessTerminated(0, r);
   Q_EMIT v->crashed(r);
 }
@@ -709,7 +746,7 @@ void ServoWebView::mouseMove(QPointF pos) {
   if (!m_view) return;
   const QPointF p = pos * dpr();
   QtGlGuard guard;
-  servo_qml_view_mouse_move(m_view, float(p.x()), float(p.y()));
+  servoApi()->view_mouse_move(m_view, float(p.x()), float(p.y()));
 }
 
 void ServoWebView::mouseButton(bool down, Qt::MouseButton button, QPointF pos) {
@@ -717,8 +754,8 @@ void ServoWebView::mouseButton(bool down, Qt::MouseButton button, QPointF pos) {
   if (!m_view || b < 0) return;
   const QPointF p = pos * dpr();
   QtGlGuard guard;
-  servo_qml_view_mouse_move(m_view, float(p.x()), float(p.y()));
-  servo_qml_view_mouse_button(m_view, down, b, float(p.x()), float(p.y()));
+  servoApi()->view_mouse_move(m_view, float(p.x()), float(p.y()));
+  servoApi()->view_mouse_button(m_view, down, b, float(p.x()), float(p.y()));
 }
 
 void ServoWebView::wheel(QPointF pos, QPoint angle, QPoint pixels) {
@@ -728,10 +765,10 @@ void ServoWebView::wheel(QPointF pos, QPoint angle, QPoint pixels) {
   // Servo's WheelDelta has Qt's sign convention (positive y scrolls up).
   // Notches are sent the way servoshell sends winit line deltas.
   if (!pixels.isNull())
-    servo_qml_view_wheel(m_view, pixels.x() * dpr(), pixels.y() * dpr(),
+    servoApi()->view_wheel(m_view, pixels.x() * dpr(), pixels.y() * dpr(),
                          SERVO_QML_WHEEL_PIXEL, float(p.x()), float(p.y()));
   else
-    servo_qml_view_wheel(m_view, angle.x() / 120.0 * 76, angle.y() / 120.0 * 76,
+    servoApi()->view_wheel(m_view, angle.x() / 120.0 * 76, angle.y() / 120.0 * 76,
                          SERVO_QML_WHEEL_LINE, float(p.x()), float(p.y()));
 }
 
@@ -758,7 +795,7 @@ void ServoWebView::hoverMoveEvent(QHoverEvent* e) {
 void ServoWebView::hoverLeaveEvent(QHoverEvent*) {
   if (!m_view) return;
   QtGlGuard guard;
-  servo_qml_view_mouse_leave(m_view);
+  servoApi()->view_mouse_leave(m_view);
 }
 
 void ServoWebView::wheelEvent(QWheelEvent* e) {
@@ -797,7 +834,7 @@ void ServoWebView::sendKeyEvent(bool down, int key, Qt::KeyboardModifiers mods,
   }
   const int location = (mods & Qt::KeypadModifier) ? 3 : 0;
   QtGlGuard guard;
-  servo_qml_view_key(m_view, down, domKey.constData(), domCode.constData(), location,
+  servoApi()->view_key(m_view, down, domKey.constData(), domCode.constData(), location,
                      servoModifiers(mods), repeat);
 }
 
@@ -815,14 +852,14 @@ void ServoWebView::focusInEvent(QFocusEvent* e) {
   QQuickItem::focusInEvent(e);
   if (!m_view) return;
   QtGlGuard guard;
-  servo_qml_view_set_focused(m_view, true);
+  servoApi()->view_set_focused(m_view, true);
 }
 
 void ServoWebView::focusOutEvent(QFocusEvent* e) {
   QQuickItem::focusOutEvent(e);
   if (!m_view) return;
   QtGlGuard guard;
-  servo_qml_view_set_focused(m_view, false);
+  servoApi()->view_set_focused(m_view, false);
 }
 
 void ServoWebView::sendMouseClick(qreal x, qreal y, int button, int, int clickCount) {
