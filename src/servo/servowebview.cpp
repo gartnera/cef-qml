@@ -542,7 +542,7 @@ void ServoWebView::evaluateJavaScript(const QString& script, const QJSValue& cal
       // Wrapped in an array so scalars parse too.
       const QJsonDocument doc =
           QJsonDocument::fromJson("[" + QByteArray(json) + "]");
-      result = engine->toScriptValue(doc.array().at(0).toVariant());
+      result = toJSValue(engine, doc.array().at(0).toVariant());
     } else {
       err = QJSValue(QString::fromUtf8(error ? error : "evaluation failed"));
     }

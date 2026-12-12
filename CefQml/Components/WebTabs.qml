@@ -23,7 +23,7 @@ Item {
     property Component viewDelegate: Component { CefWebView {} }
 
     // Web engines. Each tab gets one when it opens: `engine` in openTab()'s
-    // properties ("chromium", "servo", ...), else engineFor(url), else
+    // properties ("chromium", "servo", "webkit", ...), else engineFor(url), else
     // defaultEngine. setEngine() moves an open tab to another engine.
     property string defaultEngine: "chromium"
     // (url) => engine name, or "" for defaultEngine: per-site rules, e.g.
@@ -31,12 +31,13 @@ Item {
     property var engineFor: null
     // Delegates by engine name ({ servo: Component { ServoWebView {} } }).
     // "chromium" is viewDelegate. The built-in engines need no entry: they
-    // are created from their QML module (ServoQml) when it is installed.
+    // are created from their QML module (ServoQml, WebKitQml) when it is installed.
     property var viewDelegates: ({})
     // Engines that can open tabs here, "chromium" first.
     readonly property var availableEngines: (viewDelegates, _engineList())
     // Built-in engines that are not part of CefQml: name -> QML module.
-    readonly property var _builtinEngines: ({ servo: ["ServoQml", "ServoWebView"] })
+    readonly property var _builtinEngines: ({ servo: ["ServoQml", "ServoWebView"],
+                                              webkit: ["WebKitQml", "WebKitWebView"] })
     property var _builtinDelegates: ({})
     // target=_blank / window.open / middle click open a tab next to the opener.
     property bool openPopupsInNewTabs: true

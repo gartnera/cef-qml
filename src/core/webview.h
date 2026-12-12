@@ -162,6 +162,12 @@ class CEFQML_CORE_EXPORT WebView : public QQuickItem {
   // character for printable keys without Ctrl/Alt/Meta.
   Q_INVOKABLE virtual void sendKey(int key, int modifiers = 0, const QString& text = QString()) = 0;
 
+  // A JSON-like QVariant (maps, lists, scalars) as plain JavaScript values:
+  // maps become objects and lists arrays at every depth (QJSEngine's own
+  // conversion leaves nested lists as list wrappers on newer Qt, for which
+  // Array.isArray() is false). An invalid QVariant is undefined.
+  static QJSValue toJSValue(QJSEngine* engine, const QVariant& value);
+
  Q_SIGNALS:
   void urlChanged();
   void titleChanged();

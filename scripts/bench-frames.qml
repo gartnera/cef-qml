@@ -8,7 +8,8 @@
 // watch it in top to compare CPU cost, e.g. with and without
 // CEF_QML_ACCELERATED_PAINT=1 or CEFQML_FRAME_UPLOAD=image.
 //
-// --engine   chromium (default) or servo (needs -Dservo=enabled)
+// --engine   chromium (default), servo (needs -Dservo=enabled) or webkit
+//            (needs -Dwebkit=enabled)
 // --scene    full: the whole page changes every frame (worst case);
 //            small: a 64 px box moves (typical: cursor, spinner);
 //            or any URL
@@ -55,7 +56,8 @@ animation:m 2s ease-in-out infinite alternate}@keyframes m{to{left:calc(100% - 6
     }
 
     Component.onCompleted: {
-        const types = { chromium: ["CefQml", "CefWebView"], servo: ["ServoQml", "ServoWebView"] }
+        const types = { chromium: ["CefQml", "CefWebView"], servo: ["ServoQml", "ServoWebView"],
+                        webkit: ["WebKitQml", "WebKitWebView"] }
         const t = types[engine]
         if (!t) {
             console.error("unknown engine", engine)

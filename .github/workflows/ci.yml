@@ -122,3 +122,51 @@ jobs:
           name: meson-logs-servo
           path: build/meson-logs/
           if-no-files-found: ignore
+
+  # WebKitQml (-Dwebkit=enabled): the WebKit suites (WebKitWebView, and
+  # WebKit tabs next to Chromium ones in Browser) against Debian's WPE WebKit
+  # (2.54, WPEPlatform API), in a debian:sid container. Also builds CefQml
+  # against Debian's newer Qt.
+  webkit:
+    runs-on: ubuntu-24.04
+    container: debian:sid
+    timeout-minutes: 45
+    steps:
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates
+
+      - uses: actions/checkout@v7.0.1
+
+      - name: Install build dependencies
+        run: |
+          grep -v -e '^#' -e '^$' .github/apt-packages-webkit.txt |
+            xargs apt-get install -y --no-install-recommends
+
+      - name: Restore CEF download
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: subprojects/packagecache
+          key: cef-${{ runner.os }}-${{ hashFiles('subprojects/cef.wrap') }}
+
+      - name: Configure
+        run: meson setup build -Dwebkit=enabled
+
+      - name: Build
+        run: meson compile -C build
+
+      - name: Test
+        # WebKit's bubblewrap sandbox needs user namespaces, which the
+        # container does not have.
+        env:
+          WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: "1"
+        run: meson test -C build --no-rebuild --print-errorlogs webkit-offscreen webkit-wayland
+
+      - name: Upload test logs
+        if: failure()
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: meson-logs-webkit
+          path: build/meson-logs/
+          if-no-files-found: ignore
