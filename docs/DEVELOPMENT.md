@@ -5,6 +5,14 @@ Notes for contributors (human or agent). Read this before changing anything.
 ## Layout
 
 - `src/` — the C++ plugin (`CefQml` module) and `cef-qml-helper` subprocess.
+  - `core/webview.*` — `WebView`, the engine-neutral base of `CefWebView`
+    and `ServoWebView`: shared state (url, title, loading, ...) with
+    protected setters, signals, and virtual invokables whose defaults are
+    no-ops. Built as `libcefqmlcore.so` (next to `libcef.so`) and linked by
+    every engine plugin, so there is one `WebView` meta-object per process.
+    A new engine derives from it, sets `m_url`/`m_title`/... (or calls
+    `updateLoading()`, ...) and emits the signals, and lists what it
+    implements in `features()`.
   - `cefcontext.*` — process-wide CEF init/shutdown, the external message
     pump (driven by a Qt timer), runtime-dir discovery, downloads list.
   - `cefclient.*` — `CefClient` implementation; forwards CEF callbacks to the view.

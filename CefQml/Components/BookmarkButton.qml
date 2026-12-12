@@ -15,7 +15,7 @@ IconButton {
     id: star
 
     property BookmarkStore store: null
-    property CefWebView view: null
+    property WebView view: null
     // Click on a bookmarked page: open the editor (true) or remove the
     // bookmark (false).
     property bool editOnClick: true

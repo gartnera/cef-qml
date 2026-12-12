@@ -226,9 +226,41 @@ Window {
 
 `import CefQml` (version 1.0).
 
+### `WebView`: the engine-neutral base type
+
+`WebView` is what a browser frame needs from any engine. `CefWebView`
+(Chromium) and `ServoWebView` ([Servo](#servo-experimental)) derive from it,
+so QML typed against `WebView` works with both; every component in
+`CefQml.Components` is (`property WebView view`). It cannot be created
+itself. `import CefQml` or `import ServoQml` provides it; both plugins share
+it through `libcefqmlcore.so`, installed next to `libcef.so`.
+
+```qml
+property WebView view                       // a CefWebView or a ServoWebView
+Text { text: view.title + " (" + view.engine + ")" }
+Button { enabled: view.canGoBack; onClicked: view.goBack() }
+Button { visible: view.supports("find"); onClicked: view.find("needle") }
+```
+
+| | |
+|---|---|
+| `engine` | `"chromium"`, `"servo"`, ... |
+| `features`, `supports(name)` | The optional parts of `WebView` the view implements: `"find"`, `"edit"` (`copy()`, `paste()`, ...), `"history"` (`navigationHistory()`), `"stop"`, `"audio"` (`audioMuted`), `"discard"`, `"security"` (`secure`, `certificate`), `"editableFocus"`, `"contextMenu"`, `"icon"`, `"tooltip"`, `"fullscreen"`, and engine-specific ones (`CefWebView`: `"devtools"`, `"userScripts"`, `"requests"`, `"cdp"`). Calls into a missing part do nothing (`find()` reports no matches, `navigationHistory()` is empty, ...). |
+| Properties | `url`, `title`, `icon`, `loading`, `loadProgress`, `canGoBack`, `canGoForward`, `hoveredUrl`, `tooltip`, `zoomFactor`, `audioMuted`, `fullscreen`, `active`, `ready`, `frameCount`, `discarded`, `editableFocused`, `secure`, `certificate`: as described for `CefWebView` below. |
+| Methods | `goBack()`, `goForward()`, `reload()`, `reloadIgnoringCache()`, `stop()`, `navigationHistory()`, `goToHistoryEntry(i)`, `loadHtml(html)`, `runJavaScript(script)`, `evaluateJavaScript(script, callback)`, `find()`, `stopFinding()`, `copy()`, `cut()`, `paste()`, `selectAll()`, `undo()`, `redo()`, `sendMouseClick()`, `sendMouseMove()`, `sendMouseWheel()`, `sendKey()`. |
+| Signals | `newWindowRequested(url, userGesture, background)`, `navigationRequested(url, userGesture, isRedirect)`, `loadStarted(url)`, `loadFailed(errorCode, errorText, failedUrl)`, `loadFinished(url, httpStatusCode)`, `consoleMessage(level, message, source, line)`, `closeRequested()`, `contextMenuRequested(x, y, linkUrl, selectedText, editable)`, `renderProcessTerminated(status, reason)`, `findResult(count, activeMatch, finalUpdate)`. |
+
+Enum `WebView.ConsoleLevel`: `Debug`, `Info`, `Warning`, `Error` (also
+reachable as `CefWebView.Error`, ...).
+
+Engine-specific API stays on the subclass: DevTools, `devToolsMethod()`,
+`userScripts` and the decision requests are `CefWebView`'s.
+
 ### `CefWebView` (Item)
 
-A Chromium browser rendered off-screen into a Qt Quick texture. The browser is
+A Chromium browser rendered off-screen into a Qt Quick texture; a
+[`WebView`](#webview-the-engine-neutral-base-type) (`engine` `"chromium"`,
+every optional feature). The browser is
 created when the item is completed; it starts on an internal `about:blank`
 page while user scripts are registered, then loads `url`.
 
@@ -260,7 +292,7 @@ page while user scripts are registered, then loads `url`.
 | `hasDevTools` | bool | read-only | `devToolsView` is set. |
 | `devToolsConnected` | bool | read-only | On the frontend side: the frontend is connected to the inspected page (false while either side loads or is discarded). |
 
-Enum `CefWebView.ConsoleLevel`: `Debug`, `Info`, `Warning`, `Error`.
+Enum `CefWebView.ConsoleLevel` is `WebView.ConsoleLevel`: `Debug`, `Info`, `Warning`, `Error`.
 
 | Method | Description |
 |---|---|
@@ -294,7 +326,7 @@ Enum `CefWebView.ConsoleLevel`: `Debug`, `Info`, `Warning`, `Error`.
 | `closeRequested()` | The page called `window.close()`. A DevTools frontend (`devToolsFor`) also emits it when its DevTools go away: `closeDevTools()`, a newer frontend for the same view, or the inspected browser closing (tab closed or discarded). |
 | `consoleMessage(int level, string message, string source, int line)` | `console.*` output of the page (`level` is a `ConsoleLevel`). |
 | `contextMenuRequested(real x, real y, url linkUrl, string selectedText, bool editable)` | Right click, in item coordinates. Chromium's own menu is never shown; draw your own (see `ContextMenu`). |
-| `renderProcessTerminated(int status)` | The renderer crashed or was killed; `reload()` to recover. |
+| `renderProcessTerminated(int status, string reason)` | The renderer crashed or was killed; `reload()` to recover. |
 | `devToolsEvent(string method, var params)` | DevTools protocol events (enable the domain first, e.g. `devToolsMethod("Network.enable")`). |
 | `findResult(int count, int activeMatch, bool finalUpdate)` | Result of `find()`; `activeMatch` is 1-based. |
 | `javaScriptDialogRequested(CefJavaScriptDialog dialog)` | `alert`/`confirm`/`prompt`/`onbeforeunload`. Unhandled: dismissed. |
@@ -1802,17 +1834,25 @@ ServoWebView {
 }
 ```
 
-`ServoWebView` uses `CefWebView`'s names for what both have:
+`ServoWebView` is a [`WebView`](#webview-the-engine-neutral-base-type), like
+`CefWebView`, so QML typed against `WebView` works with either. As Servo
+fills it in:
 
 | Member | |
 |---|---|
-| `url`, `title`, `loading`, `loadProgress`, `canGoBack`, `canGoForward`, `hoveredUrl`, `zoomFactor`, `ready`, `frameCount` | As on `CefWebView`. `loadProgress` is 0.1 / 0.5 / 1 (started, `<head>` parsed, complete). |
-| `engine` | `"servo"`. |
+| `engine`, `features` | `"servo"`; `features` is empty: none of the optional parts yet. |
+| `url`, `title`, `loading`, `loadProgress`, `canGoBack`, `canGoForward`, `hoveredUrl`, `zoomFactor`, `active`, `ready`, `frameCount` | `loadProgress` is 0.1 / 0.5 / 1 (started, `<head>` parsed, complete). |
 | `goBack()`, `goForward()`, `reload()`, `loadHtml(html)` | |
 | `runJavaScript(script)`, `evaluateJavaScript(script, callback)` | `callback(result, error)`; results are JSON-like values, DOM nodes become strings such as `"[object Element]"`. Promises are not awaited. |
-| `sendMouseClick()`, `sendMouseMove()`, `sendMouseWheel()`, `sendKey()` | Same signatures as on `CefWebView`. |
-| `loadFinished(url)`, `consoleMessage(level, message)`, `crashed(reason)` | Signals. |
-| `newWindowRequested(url)` | The page asked for a new window; Servo was told no. |
+| `sendMouseClick()`, `sendMouseMove()`, `sendMouseWheel()`, `sendKey()` | |
+| `loadStarted(url)`, `loadFinished(url, httpStatusCode)` | `httpStatusCode` is 0: Servo does not report it. |
+| `consoleMessage(level, message, source, line)` | `level` is a `WebView.ConsoleLevel` (`console.log` is `Info`); no source or line. |
+| `newWindowRequested(url, userGesture, background)` | target=_blank and `window.open` (always `true`, `false`); Servo was told no. Unconnected, the URL opens in the view. |
+| `renderProcessTerminated(status, reason)`, `crashed(reason)` | Servo reported a crash (`status` 0). |
+
+The rest of `WebView` is there but does nothing yet: `find()` reports no
+matches, `navigationHistory()` is empty, `audioMuted` and `discarded` stay
+`false`, `stop()` and the edit commands are no-ops.
 
 How it works: one Servo instance per process runs on the GUI thread, started
 by the first view and shut down when the application quits. Servo wakes Qt
@@ -1825,7 +1865,7 @@ into Servo.
 Not there yet (Servo's embedding API has most of these, the wrapper does
 not expose them): JavaScript dialogs, `<select>` popups, context menus,
 permission and file-chooser requests, downloads, find in page, favicons,
-DevTools, IME composition, touch, a `stop()`. Hardware-accelerated rendering
+DevTools, IME composition, touch, a `stop()`, discarding. Hardware-accelerated rendering
 (sharing a GL context with Qt) would remove the CPU copy. Servo itself has
 [web compatibility gaps](https://servo.org/wpt/).
 

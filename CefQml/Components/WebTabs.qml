@@ -1,7 +1,7 @@
 import QtQuick
 import CefQml
 
-// Non-visual tab manager: owns one CefWebView per tab, stacked in this item,
+// Non-visual tab manager: owns one WebView per tab, stacked in this item,
 // with only the current one visible (hidden tabs stop rendering). Background
 // tabs can be discarded (discard(), or restore() with `lazy`): they keep
 // their URL, title and icon but have no browser until they are selected.
@@ -11,15 +11,15 @@ import CefQml
 Item {
     id: tabs
 
-    // CefWebView objects in tab order. Reassigned on every change.
+    // WebView objects in tab order. Reassigned on every change.
     property var views: []
     readonly property int count: views.length
     property int currentIndex: -1
-    readonly property CefWebView currentView:
+    readonly property WebView currentView:
         currentIndex >= 0 && currentIndex < views.length ? views[currentIndex] : null
 
     property url homeUrl: "about:blank"
-    // Instantiated for each tab; must be (or derive from) CefWebView.
+    // Instantiated for each tab; must be (or derive from) WebView.
     property Component viewDelegate: Component { CefWebView {} }
     // target=_blank / window.open / middle click open a tab next to the opener.
     property bool openPopupsInNewTabs: true
@@ -124,8 +124,8 @@ Item {
     property bool interceptFileDialogs: false
     property bool interceptDownloads: false
 
-    signal tabOpened(CefWebView view, int index)
-    signal tabClosed(CefWebView view, int index)
+    signal tabOpened(WebView view, int index)
+    signal tabClosed(WebView view, int index)
     signal lastTabClosed()
     // Tabs, order or current tab changed, or a tab's url, title, icon,
     // zoomFactor, audioMuted or discarded state (persist with urls(), or
@@ -136,7 +136,7 @@ Item {
     signal permissionRequested(CefWebView view, CefPermissionRequest request)
     signal fileDialogRequested(CefWebView view, CefFileDialogRequest request)
     signal downloadRequested(CefWebView view, CefDownload download)
-    signal contextMenuRequested(CefWebView view, real x, real y, url linkUrl, string selectedText, bool editable)
+    signal contextMenuRequested(WebView view, real x, real y, url linkUrl, string selectedText, bool editable)
 
     onCurrentIndexChanged: {
         _updateVisibility()

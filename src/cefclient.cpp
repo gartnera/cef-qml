@@ -544,9 +544,9 @@ bool CefQmlClient::OnOpenURLFromTab(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
 
 void CefQmlClient::OnRenderProcessTerminated(CefRefPtr<CefBrowser>,
                                              TerminationStatus status, int,
-                                             const CefString&) {
+                                             const CefString& errorString) {
   if (m_view) {
     m_view->devToolsFrontendLost();
-    Q_EMIT m_view->renderProcessTerminated(int(status));
+    Q_EMIT m_view->renderProcessTerminated(int(status), qstr(errorString));
   }
 }

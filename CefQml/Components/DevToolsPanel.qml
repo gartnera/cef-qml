@@ -31,7 +31,7 @@ Item {
     readonly property Item dockItem: dockArea
 
     // The view whose docked DevTools are shown.
-    property CefWebView view: null
+    property WebView view: null
     // Where DevTools open: "bottom" or "right" (docked here), "tab" (a tab
     // of `tabs` next to the inspected view; "bottom" without `tabs`) or
     // "window". Changing it moves the DevTools that are open.
@@ -61,8 +61,8 @@ Item {
     // "tab" or "window"), window }]. Reassigned on every change.
     readonly property var entries: _entries
 
-    signal opened(CefWebView view, CefWebView frontend)
-    signal closed(CefWebView view)
+    signal opened(WebView view, CefWebView frontend)
+    signal closed(WebView view)
     // A DevTools link asks for a new tab or window (e.g. "Open in new tab").
     signal openUrlRequested(url url)
 

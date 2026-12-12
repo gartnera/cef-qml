@@ -18,6 +18,9 @@ Item {
     SignalSpy { id: consoleSpy; target: view; signalName: "consoleMessage" }
     SignalSpy { id: loadSpy; target: view; signalName: "loadFinished" }
 
+    // The engine-neutral base type (also registered by ServoQml).
+    property WebView base: view
+
     TestCase {
         name: "ServoWebView"
         when: windowShown
@@ -41,6 +44,21 @@ Item {
             return result
         }
 
+        function test_00_webview_base() {
+            verify(root.base === view)
+            compare(root.base.engine, "servo")
+            verify(!root.base.supports("devtools"))
+            // Optional features it lacks are harmless no-ops.
+            compare(root.base.navigationHistory().length, 0)
+            compare(root.base.goToHistoryEntry(0), false)
+            root.base.stop()
+            root.base.copy()
+            compare(root.base.audioMuted, false)
+            root.base.audioMuted = true
+            compare(root.base.audioMuted, false)
+            compare(root.base.discarded, false)
+        }
+
         function test_01_load() {
             tryCompare(view, "ready", true, 20000)
             load("<title>First</title><body style='margin:0;background:#00ff00'>"
@@ -49,7 +67,10 @@ Item {
             verify(view.url.toString().startsWith("data:text/html"))
             compare(view.loadProgress, 1)
             compare(view.engine, "servo")
-            verify(consoleSpy.signalArguments.some(a => a[1] === "hello 42"))
+            verify(consoleSpy.signalArguments.some(a => a[1] === "hello 42"
+                                                       && a[0] === WebView.Info))
+            // loadFinished(url, httpStatusCode); Servo reports no status.
+            compare(loadSpy.signalArguments[0][1], 0)
             tryVerify(() => Qt.colorEqual(grabImage(view).pixel(400, 300), "#00ff00"), 10000,
                       "page painted")
         }

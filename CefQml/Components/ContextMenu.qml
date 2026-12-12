@@ -5,7 +5,7 @@ import CefQml
 Item {
     id: menu
     required property WebTabs tabs
-    property CefWebView view
+    property WebView view
     property url linkUrl
     property string selectedText
     property bool editable: false

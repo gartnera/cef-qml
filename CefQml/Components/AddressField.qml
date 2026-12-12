@@ -1,14 +1,14 @@
 import QtQuick
 import CefQml
 
-// URL/search field bound to a CefWebView. Shows the page URL while not being
+// URL/search field bound to a WebView. Shows the page URL while not being
 // edited; Enter navigates (typed text that is not an address is searched).
 // Escape restores the page URL; pressed again (or with nothing edited) it
 // returns focus to the page. With `suggestions` (an AddressSuggestions, which
 // sets itself here) keys go to the popup first.
 Rectangle {
     id: field
-    property CefWebView view
+    property WebView view
     // "%s" is replaced by the URL-encoded query.
     property string searchUrl: "https://duckduckgo.com/?q=%s"
     property alias text: input.text

@@ -40,7 +40,7 @@ meson install -C "$builddir" --no-rebuild --strip --destdir "$root" >"$stage/ins
 plugin=$root/qml/CefQml/libcefqmlplugin.so
 runtime=$root/lib/cef-qml
 for f in "$plugin" "$root/qml/CefQml/qmldir" "$root/qml/CefQml/Components/qmldir" \
-         "$runtime/libcef.so" "$runtime/cef-qml-helper" "$runtime/icudtl.dat" \
+         "$runtime/libcef.so" "$runtime/libcefqmlcore.so" "$runtime/cef-qml-helper" "$runtime/icudtl.dat" \
          "$runtime/locales/en-US.pak"; do
   [ -e "$f" ] || {
     echo "missing $f: configure <builddir> with --prefix=/ --libdir=lib" \

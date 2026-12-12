@@ -12,7 +12,7 @@ import "PageTools.js" as PageTools
 //   browse.navigate("https://qt.io", { newTab: true, background: true }, r => ...)
 //
 // Functions that take a `tab` accept an index (negative counts from the
-// end: -1 is the last tab), a CefWebView, or nothing for the current tab.
+// end: -1 is the last tab), a WebView, or nothing for the current tab.
 QtObject {
     id: ctl
 
@@ -31,7 +31,7 @@ QtObject {
     // without one, showDevTools() and inspectElement() do nothing.
     property var devTools: null
 
-    readonly property CefWebView currentView: tabs ? tabs.currentView : null
+    readonly property WebView currentView: tabs ? tabs.currentView : null
     readonly property int count: tabs ? tabs.count : 0
     readonly property int currentIndex: tabs ? tabs.currentIndex : -1
     // Recently closed tabs, most recent last: [{ url (string), title, icon,

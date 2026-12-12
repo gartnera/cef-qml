@@ -17,6 +17,7 @@
 #include "include/cef_base.h"
 
 #include "requests.h"
+#include "webview.h"
 
 class CefQmlClient;
 class CefBrowser;
@@ -26,57 +27,15 @@ class CefBrowserHost;
 //
 //   import CefQml
 //   CefWebView { anchors.fill: parent; url: "https://example.com" }
-class CefWebView : public QQuickItem {
+class CefWebView : public WebView {
   Q_OBJECT
 
-  Q_PROPERTY(QUrl url READ url WRITE setUrl NOTIFY urlChanged)
-  // The page's title and favicon. Writable as placeholders (e.g. for a
-  // restored or discarded tab); the page's own values replace them.
-  Q_PROPERTY(QString title READ title WRITE setTitle NOTIFY titleChanged)
-  Q_PROPERTY(QUrl icon READ icon WRITE setIcon NOTIFY iconChanged)
-  Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
-  Q_PROPERTY(double loadProgress READ loadProgress NOTIFY loadProgressChanged)
-  Q_PROPERTY(bool canGoBack READ canGoBack NOTIFY navigationStateChanged)
-  Q_PROPERTY(bool canGoForward READ canGoForward NOTIFY navigationStateChanged)
-  Q_PROPERTY(QString hoveredUrl READ hoveredUrl NOTIFY hoveredUrlChanged)
-  Q_PROPERTY(QString tooltip READ tooltip NOTIFY tooltipChanged)
-  // The view's page zoom (0.25 .. 5). It belongs to the view: it is kept
-  // across navigations and re-applied when the view is shown (Chromium itself
-  // shares one zoom level per host between all views showing that host).
-  // For Chrome-like per-site zoom, WebTabs.siteSettings sets it per origin.
-  Q_PROPERTY(double zoomFactor READ zoomFactor WRITE setZoomFactor NOTIFY zoomFactorChanged)
-  Q_PROPERTY(bool audioMuted READ audioMuted WRITE setAudioMuted NOTIFY audioMutedChanged)
-  Q_PROPERTY(bool fullscreen READ fullscreen NOTIFY fullscreenChanged)
   // Applied when the browser is created. Use "transparent" for see-through pages.
   Q_PROPERTY(QColor backgroundColor READ backgroundColor WRITE setBackgroundColor NOTIFY backgroundColorChanged)
   Q_PROPERTY(int frameRate READ frameRate WRITE setFrameRate NOTIFY frameRateChanged)
-  // Set to false to keep the browser alive but stop it from rendering.
-  Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
-  // True once the underlying CEF browser exists.
-  Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
-  Q_PROPERTY(int frameCount READ frameCount NOTIFY frameSwapped)
   // JavaScript sources run in every document before the page's own scripts
   // (Page.addScriptToEvaluateOnNewDocument).
   Q_PROPERTY(QStringList userScripts READ userScripts WRITE setUserScripts NOTIFY userScriptsChanged)
-  // A discarded view has no browser (no process, no memory) but keeps url,
-  // title, icon, zoomFactor, audioMuted and userScripts. Declared true, the
-  // browser is not created until it is set to false; setting it to true
-  // closes a live browser (back/forward history and page state are lost).
-  // Setting it back to false (or reload()) loads `url` in a new browser.
-  Q_PROPERTY(bool discarded READ discarded WRITE setDiscarded NOTIFY discardedChanged)
-  // True while the focused element of the page (in any frame that runs our
-  // scripts) takes typed text: a text <input>, <textarea>, <select> or
-  // contenteditable element. Tracked by focus events in the page, so it also
-  // turns false while the view itself does not have the keyboard focus.
-  Q_PROPERTY(bool editableFocused READ editableFocused NOTIFY editableFocusedChanged)
-  // Connection security of the current page: true for https (or wss) with
-  // a valid certificate and no mixed content. Updated as the page loads.
-  Q_PROPERTY(bool secure READ secure NOTIFY securityChanged)
-  // Certificate summary of the current page, empty for non-TLS pages:
-  // { subject, issuer, organization, validFrom, validTo (Date), errors
-  // (["date-invalid", "authority-invalid", ...]), mixedContent (bool),
-  // protocol ("TLS 1.3") }.
-  Q_PROPERTY(QVariantMap certificate READ certificate NOTIFY securityChanged)
   // DevTools. Set devToolsFor to another CefWebView to make this view the
   // DevTools inspector of that view: it loads Chromium's bundled DevTools
   // frontend, connected in-process to the inspected browser's DevTools
@@ -96,102 +55,69 @@ class CefWebView : public QQuickItem {
   // inspected page.
   Q_PROPERTY(bool devToolsConnected READ devToolsConnected NOTIFY devToolsConnectedChanged)
 
- public:
-  enum ConsoleLevel { Debug = 0, Info, Warning, Error };
-  Q_ENUM(ConsoleLevel)
 
+ public:
   explicit CefWebView(QQuickItem* parent = nullptr);
   ~CefWebView() override;
 
-  QUrl url() const { return m_url; }
-  void setUrl(const QUrl& url);
-  QString title() const { return m_title; }
-  void setTitle(const QString& title);
-  QUrl icon() const { return m_icon; }
-  void setIcon(const QUrl& icon);
-  bool discarded() const { return m_discarded; }
-  void setDiscarded(bool discarded);
-  bool loading() const { return m_loading; }
-  double loadProgress() const { return m_loadProgress; }
-  bool canGoBack() const { return m_canGoBack; }
-  bool canGoForward() const { return m_canGoForward; }
-  QString hoveredUrl() const { return m_hoveredUrl; }
-  QString tooltip() const { return m_tooltip; }
-  double zoomFactor() const { return m_zoomFactor; }
-  void setZoomFactor(double factor);
-  bool audioMuted() const { return m_audioMuted; }
-  void setAudioMuted(bool muted);
-  bool fullscreen() const { return m_fullscreen; }
+  QString engine() const override { return QStringLiteral("chromium"); }
+  QStringList features() const override;
+
+  void setUrl(const QUrl& url) override;
+  void setDiscarded(bool discarded) override;
+  void setZoomFactor(double factor) override;
+  void setAudioMuted(bool muted) override;
+  void setActive(bool active) override;
   QStringList userScripts() const { return m_userScripts; }
   void setUserScripts(const QStringList& scripts);
   QColor backgroundColor() const { return m_backgroundColor; }
   void setBackgroundColor(const QColor& color);
   int frameRate() const { return m_frameRate; }
   void setFrameRate(int fps);
-  bool active() const { return m_active; }
-  void setActive(bool active);
-  bool ready() const { return m_ready; }
-  int frameCount() const { return m_frameCount; }
-  bool editableFocused() const { return m_editableFocused; }
-  bool secure() const { return m_secure; }
-  QVariantMap certificate() const { return m_certificate; }
   CefWebView* devToolsFor() const { return m_devToolsFor; }
   void setDevToolsFor(CefWebView* view);
   CefWebView* devToolsView() const { return m_devToolsView; }
   bool hasDevTools() const { return m_devToolsView != nullptr; }
   bool devToolsConnected() const { return m_devToolsConnected; }
 
-  Q_INVOKABLE void goBack();
-  Q_INVOKABLE void goForward();
-  // Back/forward list of this view, oldest first: [{url, title, displayUrl,
-  // httpStatusCode, time (Date or undefined), current}]. Empty while
-  // there is no browser.
-  Q_INVOKABLE QVariantList navigationHistory() const;
-  // Navigates to entry `index` of navigationHistory(). Returns false if
-  // there is no such entry.
-  Q_INVOKABLE bool goToHistoryEntry(int index);
-  Q_INVOKABLE void reload();
-  Q_INVOKABLE void reloadIgnoringCache();
-  Q_INVOKABLE void stop();
-  // Fire-and-forget JavaScript in the main frame.
-  Q_INVOKABLE void runJavaScript(const QString& script);
-  // Evaluates `script` in the main frame and calls `callback(result, error)`.
-  // Promises are awaited; the result must be JSON-serializable. On failure
-  // `result` is undefined and `error` is a message.
-  Q_INVOKABLE void evaluateJavaScript(const QString& script,
-                                      const QJSValue& callback = QJSValue());
+  // WebView. navigationHistory() entries also carry displayUrl,
+  // httpStatusCode and time (Date or undefined); empty while there is no
+  // browser. evaluateJavaScript awaits promises; the result must be
+  // JSON-serializable.
+  void goBack() override;
+  void goForward() override;
+  QVariantList navigationHistory() const override;
+  bool goToHistoryEntry(int index) override;
+  void reload() override;
+  void reloadIgnoringCache() override;
+  void stop() override;
+  void runJavaScript(const QString& script) override;
+  void evaluateJavaScript(const QString& script, const QJSValue& callback = QJSValue()) override;
+  void loadHtml(const QString& html) override;
+  void find(const QString& text, bool forward = true, bool matchCase = false) override;
+  void stopFinding(bool clearSelection = true) override;
+  void copy() override;
+  void cut() override;
+  void paste() override;
+  void selectAll() override;
+  void undo() override;
+  void redo() override;
+  // sendMouseClick moves the pointer there, gives the view the keyboard
+  // focus (as a click does) and presses and releases `button` `clickCount`
+  // times.
+  void sendMouseClick(qreal x, qreal y, int button = Qt::LeftButton, int modifiers = 0,
+                      int clickCount = 1) override;
+  void sendMouseMove(qreal x, qreal y, int modifiers = 0) override;
+  void sendMouseWheel(qreal x, qreal y, int deltaX, int deltaY, int modifiers = 0,
+                      bool pixels = false) override;
+  void sendKey(int key, int modifiers = 0, const QString& text = QString()) override;
+
   // Calls any Chrome DevTools Protocol method, e.g.
   //   devToolsMethod("Page.captureScreenshot", {format: "png"}, (r, err) => ...)
   // Calls made before the browser exists are queued. Returns the message id.
   Q_INVOKABLE int devToolsMethod(const QString& method,
                                  const QVariantMap& params = QVariantMap(),
                                  const QJSValue& callback = QJSValue());
-  Q_INVOKABLE void loadHtml(const QString& html);
-  Q_INVOKABLE void find(const QString& text, bool forward = true, bool matchCase = false);
-  Q_INVOKABLE void stopFinding(bool clearSelection = true);
-  // Edit commands on the focused frame.
-  Q_INVOKABLE void copy();
-  Q_INVOKABLE void cut();
-  Q_INVOKABLE void paste();
-  Q_INVOKABLE void selectAll();
-  Q_INVOKABLE void undo();
-  Q_INVOKABLE void redo();
-
-  // Real (trusted) input events, as if the user did them; coordinates are
-  // in item space. sendMouseClick moves the pointer there, gives the view
-  // the keyboard focus (as a click does) and presses and releases `button`
-  // `clickCount` times. `modifiers` are Qt.KeyboardModifier flags.
-  Q_INVOKABLE void sendMouseClick(qreal x, qreal y, int button = Qt::LeftButton,
-                                  int modifiers = 0, int clickCount = 1);
-  Q_INVOKABLE void sendMouseMove(qreal x, qreal y, int modifiers = 0);
-  // Wheel deltas as QWheelEvent::angleDelta (120 per notch), or pixels
-  // when `pixels` is true.
-  Q_INVOKABLE void sendMouseWheel(qreal x, qreal y, int deltaX, int deltaY,
-                                  int modifiers = 0, bool pixels = false);
-  // Presses and releases `key` (a Qt.Key) to the focused element. `text`
-  // defaults to the key's character for printable keys without Ctrl/Alt/Meta.
-  Q_INVOKABLE void sendKey(int key, int modifiers = 0, const QString& text = QString());
-
   // Closes this view's DevTools (see devToolsView): the frontend view is
   // released and emits closeRequested. The page is not affected; breakpoints,
   // highlights and other DevTools state are dropped with the session.
@@ -202,26 +128,9 @@ class CefWebView : public QQuickItem {
   Q_INVOKABLE void inspectElementAt(qreal x, qreal y);
 
  Q_SIGNALS:
-  void urlChanged();
-  void titleChanged();
-  void iconChanged();
-  void loadingChanged();
-  void loadProgressChanged();
-  void navigationStateChanged();
-  void hoveredUrlChanged();
-  void tooltipChanged();
-  void zoomFactorChanged();
-  void audioMutedChanged();
-  void fullscreenChanged();
   void backgroundColorChanged();
   void frameRateChanged();
-  void activeChanged();
-  void readyChanged();
-  void frameSwapped();
   void userScriptsChanged();
-  void discardedChanged();
-  void editableFocusedChanged();
-  void securityChanged();
   void devToolsForChanged();
   void devToolsChanged();
   void devToolsConnectedChanged();
@@ -229,27 +138,13 @@ class CefWebView : public QQuickItem {
   // devToolsMethod("Network.enable").
   void devToolsEvent(const QString& method, const QVariant& params);
 
-  // A page asked for a new window/tab (target=_blank, window.open, middle
-  // click, ...). If nothing is connected, the URL is opened in this view.
-  void newWindowRequested(const QUrl& url, bool userGesture, bool background);
-  // Emitted synchronously before a main-frame navigation sends its request
-  // (also for each redirect, and for browser-initiated loads), so a handler
-  // can prepare per-site state, e.g. Cef.setContentSetting() for the target.
-  // Not emitted for same-document navigations.
-  void navigationRequested(const QUrl& url, bool userGesture, bool isRedirect);
-  // Main-frame load events. loadStarted: a new document committed (not for
-  // same-document navigations). None are emitted for the internal
-  // about:blank bootstrap page.
-  void loadStarted(const QUrl& url);
-  void loadFailed(int errorCode, const QString& errorText, const QUrl& failedUrl);
-  void loadFinished(const QUrl& url, int httpStatusCode);
-  void consoleMessage(int level, const QString& message, const QString& source, int line);
-  // window.close() from the page.
-  void closeRequested();
-  // Right click. Coordinates are in item space.
-  void contextMenuRequested(qreal x, qreal y, const QUrl& linkUrl,
-                            const QString& selectedText, bool editable);
-  void renderProcessTerminated(int status);
+  // WebView's signals, as Chromium emits them: navigationRequested comes
+  // synchronously before a main-frame navigation sends its request (also
+  // for each redirect, and for browser-initiated loads), so a handler can
+  // prepare per-site state, e.g. Cef.setContentSetting() for the target; not
+  // for same-document navigations. loadStarted: a new document committed.
+  // No load signals are emitted for the internal about:blank bootstrap page.
+  // If nothing is connected to newWindowRequested, the URL opens here.
 
   // Decision requests. Connect a handler and answer the request object
   // (accept()/reject(), grant()/deny()). Unhandled: JavaScript dialogs are
@@ -260,8 +155,6 @@ class CefWebView : public QQuickItem {
   void fileDialogRequested(CefFileDialogRequest* request);
   void downloadRequested(CefDownload* download);
 
-  // Result of find(). activeMatch is 1-based.
-  void findResult(int count, int activeMatch, bool finalUpdate);
 
  protected:
   void componentComplete() override;
@@ -370,29 +263,11 @@ class CefWebView : public QQuickItem {
   bool m_bootstrapping = false;
   bool m_historyResetInFlight = false;
 
-  QUrl m_url;
+  // State shared with other engines (url, title, loading, ...) is in WebView.
   QString m_pendingHtml;
-  QString m_title;
-  QUrl m_icon;
-  bool m_loading = false;
-  double m_loadProgress = 0;
-  bool m_canGoBack = false;
-  bool m_canGoForward = false;
-  QString m_hoveredUrl;
-  QString m_tooltip;
-  double m_zoomFactor = 1.0;
-  bool m_audioMuted = false;
-  bool m_fullscreen = false;
   QColor m_backgroundColor = Qt::white;
   int m_frameRate = 60;
-  bool m_active = true;
-  bool m_ready = false;
-  bool m_discarded = false;
-  int m_frameCount = 0;
   bool m_imeEnabled = false;  // Chromium's text input mode (IME)
-  bool m_editableFocused = false;
-  bool m_secure = false;
-  QVariantMap m_certificate;
   QRect m_imeBounds;
 
   // DevTools frontend side.

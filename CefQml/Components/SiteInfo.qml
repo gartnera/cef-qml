@@ -1,7 +1,7 @@
 import QtQuick
 import CefQml
 
-// Site information card for the page of a CefWebView, drawn above the rest
+// Site information card for the page of a WebView, drawn above the rest
 // of the window below an anchor item (the "site info" button of
 // NavigationBar opens one): the origin, connection security, the page's
 // permissions and content settings (allow / block / ask), zoom, "Reset all
@@ -26,7 +26,7 @@ import CefQml
 FocusScope {
     id: info
 
-    property CefWebView view: null
+    property WebView view: null
     property SiteSettings store: null
     // The settings listed (more are listed when the origin stores them):
     // [{ key, label }]. Permissions offer Ask / Allow / Block, the other

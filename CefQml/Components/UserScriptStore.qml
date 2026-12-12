@@ -381,7 +381,7 @@ QtObject {
     property Component _hostComponent: Component {
         QtObject {
             id: host
-            property CefWebView view
+            property WebView view
             property var store
             // Registrations: { kind: "entry" | "runtime", id (once known), dropped }
             property var regs: []
