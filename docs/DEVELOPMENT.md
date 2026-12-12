@@ -87,7 +87,20 @@ Notes for contributors (human or agent). Read this before changing anything.
     suite is `servo/tests/` (outside `tests/`, which `qmltestrunner` scans
     recursively and which must not need the Servo module).
   - `src/servo/` — `ServoWebView` (QQuickItem) and `ServoEngine` (starts,
-    spins and shuts down the process-wide Servo); `servoplugin.*`.
+    spins and shuts down the process-wide Servo, restarts it after its
+    process died); `servoplugin.*`.
+    - `servoapi.*` — the C API as a table: `servoipcclient.cpp` (default,
+      talks to `servo-qml-host`) or `libservo_qml.so` `dlopen()`ed
+      (`SERVO_QML_IN_PROCESS=1`). The plugin does not link Servo.
+    - `ipc/` — `Channel` (framed messages plus file descriptors over a Unix
+      socket, non-blocking) and `protocol.h` (message types and payloads).
+      Shared by plugin and host.
+    - `host/main.cpp` — `servo-qml-host`: QtCore program linking
+      `libservo_qml.so`, one `servo_qml_*` call per message; frames go out
+      through two memfd buffers per view, reused after `FrameAck`. Exits on
+      EOF (the plugin is gone) and dies with its parent (`PR_SET_PDEATHSIG`).
+      Suites `servo-offscreen`/`servo-wayland` run out of process (including
+      a crash test), `servo-inprocess` in process.
   - `ServoQml/` — the module's `qmldir` and `meson.build`.
   - `examples/servo/main.qml` — minimal Servo browser, optionally next to a
     `CefWebView`.

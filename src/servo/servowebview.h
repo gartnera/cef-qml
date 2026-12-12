@@ -15,10 +15,11 @@
 
 class ServoWebView;
 
-// Process-wide Servo instance (libservo_qml). Servo is started by the first
-// ServoWebView and runs on the GUI thread; its event loop is spun whenever
-// Servo asks for it (the wake callback), and it shuts down when the
-// application quits. Servo can only be started once per process.
+// Process-wide Servo instance. Servo is started by the first ServoWebView,
+// in its own process (servo-qml-host) unless SERVO_QML_IN_PROCESS=1 (see
+// servoapi.h); its event loop is spun on the GUI thread whenever it asks
+// for it (the wake callback), and it shuts down when the application quits.
+// If the Servo process dies, the next view starts a new one.
 class ServoEngine : public QObject {
   Q_OBJECT
 
@@ -43,6 +44,7 @@ class ServoEngine : public QObject {
   QList<ServoWebView*> m_views;
   std::atomic<bool> m_spinPending{false};
   bool m_shutDown = false;
+  bool m_hooksInstalled = false;
 };
 
 // A web view backed by Servo (https://servo.org), rendered off-screen into
@@ -53,6 +55,9 @@ class ServoEngine : public QObject {
 // has.
 class ServoWebView : public WebView {
   Q_OBJECT
+  // Where Servo runs: "process" (servo-qml-host, the default) or
+  // "in-process" (SERVO_QML_IN_PROCESS=1).
+  Q_PROPERTY(QString processMode READ processMode CONSTANT)
 
  public:
   explicit ServoWebView(QQuickItem* parent = nullptr);
@@ -81,6 +86,11 @@ class ServoWebView : public WebView {
                       bool pixels = false) override;
   void sendKey(int key, int modifiers = 0, const QString& text = QString()) override;
 
+  QString processMode() const;
+  // Makes the Servo process abort, to test crash handling. Does nothing
+  // unless SERVO_QML_ALLOW_TEST_CRASH=1 is set (and in process mode).
+  Q_INVOKABLE void crashEngineForTesting();
+
   // Called by ServoEngine when Servo shuts down.
   void releaseServoView();
 
@@ -90,7 +100,9 @@ class ServoWebView : public WebView {
   // httpStatusCode is 0 (Servo does not report it); consoleMessage has no
   // source or line; newWindowRequested reports target=_blank and
   // window.open (Servo is told no; if nothing is connected the URL opens
-  // here); renderProcessTerminated (status 0) when Servo reports a crash.
+  // here); renderProcessTerminated (status 0) when Servo reports a crash
+  // or its process dies (then the view is dropped: reload() or a new url
+  // starts a new Servo process).
   // Same as renderProcessTerminated, with Servo's message.
   void crashed(const QString& reason);
 
@@ -138,6 +150,7 @@ class ServoWebView : public WebView {
 
   ServoQmlView* m_view = nullptr;
   bool m_released = false;  // Servo shut down under us
+  bool m_crashed = false;   // the Servo process died with this view
   // Servo drops loads for a view it has not finished creating; until the
   // view reports its first URL, a new `url` waits here.
   bool m_viewStarted = false;
