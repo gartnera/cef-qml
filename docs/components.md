@@ -1,0 +1,1052 @@
+# `CefQml.Components`
+
+
+`import CefQml.Components`: a pure-QML library of browser building blocks,
+built only on the public `CefQml` API. Use them as they are, theme them
+through `Style`, or copy one as the starting point for your own.
+
+| Component | Purpose and key API |
+|---|---|
+| `Browser` | Complete tabbed browser: `TabStrip`, `NavigationBar`, `FindBar`, `WebTabs`, `StatusBubble`, `RequestOverlay`, `DownloadsBar`, `ContextMenu`, file dialogs and the standard actions with their keys (see [Actions, key bindings and scripting](#actions-key-bindings-and-scripting)). Properties: `tabs` (the `WebTabs`), `currentView`, `title`, `initialUrls`, `openInitialTabs`, `homeUrl` (default: built-in new-tab page, `newTabHtml`), `searchUrl`, `keepOneTab`, `tabStrip`, `navigationBar`, `findBar`, `controller` (`BrowserController`), `actions` (`BrowserActions`), `keyBindings` (`KeyBindings`), `bindings` (user key bindings), `userScriptStore` (a `UserScriptStore`; null disables userscripts), `userScriptManager` (the `UserScriptManager` overlay), `userScriptManagerVisible`, `offerUserScriptInstall` (default true), `historyStore` (a `HistoryStore` on `history.json`; null disables history), `addressSuggestions` (the address bar's `AddressSuggestions`), `historyView` (the `HistoryView` overlay), `historyVisible`, `bookmarkStore` (a `BookmarkStore` on `bookmarks.json`; null disables bookmarks), `showBookmarksBar`, `bookmarksBar`, `bookmarkManager` (the `BookmarkManager` overlay), `bookmarkManagerVisible`, `siteSettings` (a `SiteSettings` on `site-settings.json`; null disables per-site settings), `siteSettingsManager` (the `SiteSettingsManager` overlay), `siteSettingsVisible`, `sessionStore` (a `SessionStore` on `<sessionName>.json`; null keeps no session), `sessionName` (default `"session"`; one per `Browser` of a process), `restoreSession` (`"always"`, `"never"` or `"ifCrashed"`, the default), `sessionRestored`, `tabMenu` (the tab strip's right-click menu), `recentlyClosedMenu` (a `RecentlyClosedMenu`), `commandPalette` (a `CommandPalette`), `commandPaletteVisible`, `linkHints` (a `LinkHints` over the current tab), `devTools` (where DevTools open: `"bottom"`, the default, `"right"`, `"tab"` or `"window"`; the dock buttons change it), `devToolsPanel` (the `DevToolsPanel` around the tabs). See [Sessions](#sessions), [Site settings](#site-settings), [Command palette](#command-palette), [Link hints](#link-hints-and-keyboard-browsing) and [DevTools](debugging.md#devtools). Functions: `navigate(target, opts, callback)`, `openTab(url, opts, callback)`, `closeTab(tab)`, `selectTab(tab)`, `back(tab)`, `forward(tab)`, `reload(tab, ignoreCache)`, `stop(tab)`, `findTab(predicate)`, `tabForUrl(url)`, `whenLoaded(view, callback, opts)` (all forwarded to `controller`), `trigger(name, args)`, `open(url, newTab)` (typed text becomes a URL or a search), `newTab()`, `isNewTabUrl(url)`, `showUserScripts()`, `hideUserScripts()`, `showHistory()`, `hideHistory()`, `showBookmarks()`, `hideBookmarks()`, `showCommandPalette(prefix)`, `hideCommandPalette()`, `showSiteInfo()`, `hideSiteInfo()`, `showSiteSettings()`, `hideSiteSettings()`, `openBookmark(url, newTab)`, `showTabMenu(index, item, x, y)`, `reviewUserScript(url)`, `isUserScriptUrl(url)`, `showDevTools(tab)`, `closeDevTools(tab)`, `toggleDevTools(tab)`, `inspectElement(x, y, tab)`. Signal: `lastTabClosed()` (when `keepOneTab` is false). |
+| `BrowserController` | Non-visual programmatic API over a `WebTabs` (`tabs`): navigation that reports its result, tab helpers, zoom, recently closed tabs. See below. |
+| `BrowserAction` | A named command: `name` (`"tab.new"`), `text`, `description`, `category`, `enabled`, `checkable`/`checked`, `defaultShortcuts`, `showInPalette` (default true; false for actions that need arguments), signal `triggered(args)`, `trigger(args)`. |
+| `ActionRegistry` | A set of `BrowserAction`s looked up and run by name: `model` (for menus or a command palette), `count`, `action(name)`, `has(name)`, `names()`, `trigger(name, args)`, `add(action or { name, text, defaultShortcuts, onTriggered })`, `remove(nameOrAction)`, signal `actionTriggered(name, args)`. |
+| `BrowserActions` | The standard browser actions (an `ActionRegistry`) for a `controller`, plus the optional `addressField`, `findBar`, `window`, `userScriptManager`, `historyView` and `bookmarkManager` (anything with `toggle()` and `visible`, e.g. a `PanelOverlay`), `bookmarkStore`, `bookmarkButton` and `bookmarksBarTarget` / `bookmarksBarProperty` (the object and boolean property `bookmarks.showBar` toggles; default property `"visible"`), `recentlyClosedMenu`, `sessionStore`, `commandPalette`, `linkHints`, `siteInfo` (a `SiteInfo`), `siteSettingsManager` (`toggle()`, `visible`) and `devTools` (a `DevToolsPanel`) they act on. |
+| `KeyBindings` | Window-wide keyboard shortcuts for an `ActionRegistry` (`actions`): defaults from the actions, `bindings` overrides, conflict resolution, modes. See below. |
+| `UserScriptStore` | Installed userscripts and their GM values, persisted under `Cef.dataDir`, injected into attached views. See [Userscripts](#userscripts). |
+| `UserScriptManager` | Manager UI for a `UserScriptStore` (`store`), with `view` for "running on this page". See [Managing scripts](#managing-scripts). |
+| `HistoryView` | Searchable history page for a `HistoryStore` (`store`), grouped by day. See [History page](#history-page). |
+| `BookmarkStore`, `BookmarkModel` | The bookmark tree and per-folder models (C++, `CefQml`). See [`BookmarkStore` and `BookmarkModel`](api.md#bookmarkstore-and-bookmarkmodel). |
+| `BookmarkButton`, `BookmarksBar`, `BookmarkMenu`, `BookmarkEditor`, `BookmarkManager` | The star, the bookmarks bar, folder drop-downs, the edit card and the manager page. See [Bookmarks](#bookmarks). |
+| `SiteSettings`, `SiteSettingsModel` | Per-site permissions, zoom, JavaScript, images and pop-ups (C++, `CefQml`). See [`SiteSettings` and `SiteSettingsModel`](api.md#sitesettings-and-sitesettingsmodel). |
+| `SiteInfo`, `SiteSettingsManager` | The site information card and the site settings page. See [Site settings](#site-settings). |
+| `DevToolsPanel` | Chromium's DevTools for the views of a layout: docked at the bottom or right of the page area (declared inside it) with a draggable splitter, as a tab next to the inspected one, or in a window of their own. See [DevTools](debugging.md#devtools). |
+| `PanelOverlay` | Modal panel host: dims the window, centres its content, closes on a backdrop click or Escape. See [History page](#history-page). |
+| `WebTabs` | Non-visual tab manager: one `WebView` per tab, stacked, only the current one visible. `views`, `count`, `currentIndex`, `currentView`, `homeUrl`, `viewDelegate` (a `Component` deriving from `CefWebView`, for Chromium tabs), engines (`defaultEngine`, `engineFor`, `viewDelegates`, `availableEngines`, `engineAvailable(name)`, `setEngine(index, engine)`: see [Engine tabs](engines.md#engine-tabs-in-the-browser)), `openPopupsInNewTabs`, `closeOnRequest`, `userScriptStore` (a `UserScriptStore` injected into every tab), `historyStore` (a `HistoryStore` recording every tab's visits), `siteSettings` (a `SiteSettings` enforced in every tab) and `zoomPolicy` (`"origin"`, the default: zoom is remembered per site; `"tab"`: every tab keeps its own zoom; see [Site settings](#site-settings)). `openTab(url, background, index, properties)` (`properties` are set on the new view, e.g. `{ discarded: true, title: "…" }`), `closeTab(index)`, `moveTab(from, to)`, `closeAll()`, `indexOf(view)`, `discard(index)` (frees a background tab's browser; it reloads when selected), `urls()`, `restore(entries, current, { lazy, append })` (entries are URLs or `{ url, title, icon, zoom, muted, engine }`; `lazy` opens background tabs discarded; returns the new views). The current tab is never discarded. Signals `tabOpened`, `tabClosed(view, index)`, `tabReplaced(oldView, view, index)` (`setEngine`), `lastTabClosed`, `sessionChanged`, `contextMenuRequested(view, ...)`; set `interceptJavaScriptDialogs` / `interceptPermissions` / `interceptFileDialogs` / `interceptDownloads` to receive every tab's requests as `javaScriptDialogRequested(view, dialog)`, `permissionRequested(view, request)`, `fileDialogRequested(view, request)`, `downloadRequested(view, download)`. |
+| `TabStrip` | Horizontal tab bar for a `WebTabs` (`tabs`, required): click selects, middle click or × closes, + emits `newTabRequested()`, right click emits `contextMenuRequested(index, x, y)` (strip coordinates). Discarded tabs are dimmed. `maxTabWidth`, `minTabWidth`. |
+| `SessionStore` | Saves and restores a `WebTabs`' tabs and a `BrowserController`'s recently closed tabs. See [Sessions](#sessions). |
+| `RecentlyClosedMenu` | Menu of a `BrowserController`'s (`controller`) recently closed tabs; a click reopens one. See [Sessions](#sessions). |
+| `NavigationBar` | Back / forward / reload-stop, a site info button (ⓘ: accent coloured on secure pages, ! on certificate errors; `showSiteInfo`), an `AddressField`, a bookmark star (when `bookmarkStore` is set) and a load-progress line for `view`. `addressField`, `searchUrl`, `bookmarkStore`, `bookmarkButton`, `siteSettings` (the `SiteSettings` its `siteInfo` card edits), `siteInfo` (a `SiteInfo`), `siteInfoButton`; children are placed after the address field (e.g. a menu button). |
+| `AddressField` | URL/search field bound to `view`: shows the page URL while not edited; Enter navigates, non-addresses are searched with `searchUrl` (`%s` = query); Escape restores the page URL, a second Escape (or one with nothing edited) returns focus to the page. `text`, `input`, `isInternalUrl` (urls shown as an empty field), `suggestions` (set by `AddressSuggestions`), `urlFor(text)`, `go(url)` (load in `view` and focus it; the same URL reloads), `focusAndSelect()`, signal `navigated(url)`. |
+| `AddressSuggestions` | Drop-down and inline autocompletion for an `AddressField` from open tabs, a `HistoryStore` and your own providers. See [Address bar suggestions](#address-bar-suggestions). |
+| `CommandPalette` | Keyboard-first overlay that runs actions, switches tabs, reopens closed tabs and opens bookmarks, history entries or typed addresses, with fuzzy matching and your own providers. See [Command palette](#command-palette). |
+| `LinkHints` | Keyboard link hints (as in Vimium or qutebrowser) for a `view`: labels the clickable elements in view, typing a label clicks, opens, copies, focuses or hovers one. See [Link hints and keyboard browsing](#link-hints-and-keyboard-browsing). |
+| `FindBar` | Find-in-page bar for `view`: Enter next, Shift+Enter previous, Escape closes. `text`, `matchCount`, `activeMatch`, `matchCase`, `open()`, `close()`, `findNext(forward)`, signal `closeRequested()`. |
+| `RequestOverlay` | Shows JavaScript dialogs and permission prompts of a `WebTabs` (`tabs`, required) as an in-page card; requests of background tabs wait until their tab is shown. Permission cards have a "Remember this decision" checkbox (`remember`, initially `rememberByDefault`, default true): the decision is stored per permission for the origin in `tabs.siteSettings`, or without one in `decisions` for this session. `rememberPermissions: false` hides it. `accept()`, `reject()`, `dismiss()` (Escape: closes a permission card without deciding). |
+| `ContextMenu` | Right-click menu for a `WebTabs` (`tabs`, required), drawn inside the window: open/copy link, undo/redo/cut/copy/paste/select all in editable fields, copy selection, otherwise back/forward/reload; with `actions` (an `ActionRegistry` that has an enabled `devtools.inspect`), "Inspect" for the clicked point. Signal `openLinkInNewTab(url)`; `show(view, x, y, linkUrl, selectedText, editable)`, `close()`. |
+| `DownloadsBar` | Strip listing `Cef.downloads` with progress; click opens a finished file, ■ cancels, × and "Clear" remove finished entries. Hidden when empty. |
+| `StatusBubble` | Bottom-left bubble showing `view.hoveredUrl`. |
+| `IconButton` | Small flat button showing a text glyph: `text`, `toolTip`, `enabled`, `checked`, `textColor`, signal `clicked()`. |
+| `Style` (singleton) | Shared look; all properties writable to theme everything at once: `background`, `surface`, `surfaceHover`, `surfaceActive`, `border`, `text`, `textDim`, `accent`, `danger` (colors), `radius`, `fontSize`, `barHeight`, `fontFamily`. |
+
+`Browser` answers file dialogs with Qt's `FileDialog` when the
+`QtQuick.Dialogs` module is installed (it is optional).
+
+## Address bar suggestions
+
+`AddressSuggestions` turns an `AddressField` into an omnibox. `Browser` sets
+one up (`browser.addressSuggestions`) with its `historyStore`, `bookmarkStore` and tabs:
+
+- While typing, a popup lists what Enter does with the text first (the
+  inline completion, the typed URL or a search), then open tabs ("Switch to
+  tab"), bookmarks (marked with a ★ next to the icon, at most
+  `maxBookmarks`, ranked by `BookmarkStore.search()`), history matches (ranked by `HistoryStore.search()`) and a
+  "search for ..." entry, without duplicate URLs.
+- **Inline autocompletion**: typing at the end of the text appends the best
+  history host (`exa` -> `exa|mple.com/`, the completed part selected) or,
+  once the text contains a `/`, a full URL. Typing on keeps completing,
+  Backspace / Delete remove the completion without completing again, Enter
+  accepts it.
+- **Keys**: Up / Down select (the field keeps the typed text), Enter opens,
+  Alt+Enter opens in a new tab, Shift+Delete removes the selected history
+  entry, Escape closes the popup and drops the completion; a second Escape
+  restores the page URL, a third returns to the page.
+- **Mouse**: moving over an entry selects it, click opens, middle click (or
+  Ctrl+click) opens in a new tab, × removes a history entry.
+- Opening a URL or history entry from the address bar counts as typed
+  (`HistoryStore.markTyped`), which ranks it higher later.
+
+Sources are **providers**: a function `(text, ctx) => items` or an object
+`{ suggest(text, ctx), remove(item) }`, returning an array or a Promise of
+one. `ctx` is `{ text, view, tabs, historyStore, bookmarkStore, limit }`. An item is
+`{ type, title, url, icon, subtitle, action, remove }`: `type` picks the
+glyph (`"url"`, `"search"`, `"history"`, `"tab"`, `"bookmark"`, anything
+else), `action(item, newTab)` replaces navigating to `url`, and `remove(item)`
+(or the provider's `remove`) makes it removable with Shift+Delete.
+
+```qml
+Browser {
+    id: browser
+    Component.onCompleted: {
+        // Entries of your own before history (tab, bookmark, history, search):
+        addressSuggestions.addProvider({
+            suggest: text => myLinks.filter(b => b.title.toLowerCase().includes(text.toLowerCase()))
+                                    .map(b => ({ type: "link", title: b.title, url: b.url })),
+        }, 2)
+        // A command:
+        addressSuggestions.addProvider(text => text === "history"
+            ? [{ type: "command", title: "Show history", action: () => browser.trigger("history.show") }] : [])
+    }
+}
+```
+
+| Member | Description |
+|---|---|
+| `addressField`, `historyStore`, `bookmarkStore`, `tabs` | The field (required), the history, the bookmarks and the `WebTabs` to suggest from. |
+| `providers` | The provider list; default `[tabProvider, bookmarkProvider, historyProvider, searchProvider]` (the built-ins are properties too). `addProvider(provider, index)`, `removeProvider(provider)`. |
+| `maxItems`, `rowHeight` | Popup size (default 8 entries of 32 px). |
+| `maxBookmarks` | At most this many bookmarks (default 3). |
+| `inlineCompletion`, `completer` | Inline autocompletion on/off; `completer(text)` returns `{ text, url }` (default `historyStore.inlineCompletion`). |
+| `navigate(url, newTab)`, `selectTab(view)` | How entries are opened (functions, replaceable; `Browser` routes them through its controller). |
+| `items`, `currentIndex`, `userText`, `completion`, `opened` | State (`userText`: the text without the completion). |
+| `update()`, `close()`, `openItem(index, newTab)`, `removeItem(index)`, `rowAt(index)`, `handleKey(event)` | `AddressField` calls `handleKey` for each key press; `update()` runs on every edit. |
+| signal `activated(item, newTab)` | An entry was opened. |
+
+The popup is placed under the field inside the suggestions' `parent`: put
+`AddressSuggestions` in an item that covers the page area (e.g. the window's
+content item), declared after the web views so it stacks above them.
+
+## Command palette
+
+`CommandPalette` is a keyboard-first overlay in the style of VS Code's command
+palette or Vivaldi's Quick Commands. `Browser` has one (`browser.commandPalette`),
+opened by the `palette.show` action: **Ctrl+Shift+P** opens it on commands,
+**Ctrl+K** on everything. On Linux, a focused text field keeps Ctrl+K
+(delete to end of line), so use Ctrl+Shift+P there.
+`browser.showCommandPalette(prefix)` opens it from code. The text you type is matched against every source. A leading prefix
+limits it to one mode:
+
+| Prefix | Lists |
+|---|---|
+| (none) | open tabs, commands, bookmarks, history, recently closed tabs, then "Open address" / "Search the web" for the text |
+| `>` | commands: the actions of `actions`, each with its category, key hint (`keyBindings.hint(name)`), checked state, and dimmed when disabled |
+| `@` (or `%`) | open tabs ("Switch to tab"), then recently closed tabs ("Reopen closed tab") |
+| `*` | bookmarks (`BookmarkStore.search()`) |
+| `#` | history (`HistoryStore.search()`) |
+
+- **Keys**: Up / Down, PageUp / PageDown, Home / End and Tab / Shift+Tab
+  move the selection, and Enter runs it. Alt+Enter or Ctrl+Enter runs its
+  alternate: an address, bookmark or history entry opens in a new tab.
+  Shift+Delete removes the entry from its source: it deletes a history
+  entry, forgets a closed tab or closes an open one. Escape closes the
+  palette and gives the focus back to where it was.
+- **Mouse**: moving over an entry selects it. A click runs it, and a middle
+  click or Ctrl+click runs the alternate. A click outside closes the palette.
+- **Ranking**: matching is case-insensitive. Titles rank in this order:
+  1. an exact match
+  2. a prefix
+  3. a match at a word start, including camelCase and acronyms (`nt` → "New
+     tab")
+  4. a match anywhere
+  5. a fuzzy match: the characters in order
+  
+  The matched characters are highlighted. Several words must each match.
+  Subtitles and keywords (an action's name and description) match one step
+  lower and are not highlighted. Commands you ran recently move up. The last
+  `maxRecent` (20) are kept in `recent` and saved to
+  `Cef.dataDir/command-palette.json` (`recentPath`; `""` keeps them in
+  memory). An empty query lists them first.
+
+Sources are **providers** with the same shape as
+[`AddressSuggestions`](#address-bar-suggestions): a function
+`(text, ctx) => items`, or an object
+`{ suggest(text, ctx), remove(item), prefix, title, mixed, prefiltered }`.
+They return an array or a Promise of one.
+
+- `prefix` (a string or a list) gives the provider a mode of its own, and
+  `title` names it in the footer.
+- `mixed: false` lists it only in that mode.
+- `prefiltered: true` keeps items that do not match the text, because the
+  provider already searched.
+- `ctx` is `{ text, query, mode, palette, view, tabs, controller, actions,
+  keyBindings, historyStore, bookmarkStore, limit }`.
+
+An item is `{ title, subtitle, icon, type, category, hint, label, keywords,
+enabled, checked, key, score, sticky }` plus what it does:
+
+- an `action(item, alternate)` function
+- an `actionName` with `args`, run through `actions`
+- a `url` to open
+
+`key` lets the item count as recently used, and a numeric `score` places it
+without matching (higher first; matches score from 1000, fuzzy, to about
+5400, an exact match of a recent command).
+
+```qml
+Browser {
+    id: browser
+    // A command of your own: any action shows up under ">".
+    BrowserAction {
+        registry: browser.actions
+        name: "app.copyTitle"; text: "Copy page title"; category: "page"
+        onTriggered: Cef.copyToClipboard(browser.title)
+    }
+    Component.onCompleted: {
+        // A source of your own, listed with everything else.
+        browser.commandPalette.addProvider((text, ctx) => myNotes
+            .filter(n => n.title.toLowerCase().includes(ctx.query.toLowerCase()))
+            .map(n => ({ type: "note", title: n.title, subtitle: n.url, url: n.url })))
+        // A mode of its own: "!" lists actions with arguments as entries.
+        browser.commandPalette.addProvider({
+            prefix: "!", title: "Go to tab", mixed: false,
+            suggest: (text, ctx) => ctx.tabs.views.map((v, i) => ({
+                title: "Go to tab " + (i + 1), subtitle: v.title,
+                actionName: "tab.select", args: { index: i }, key: "goto:" + i }))
+        })
+    }
+}
+```
+
+**Actions with arguments.** The palette runs an action with `{}`, which
+uses its defaults (`tab.new` opens a new tab, `tab.close` closes the
+current one). An action that only makes sense with arguments sets
+`showInPalette: false`, as `tab.select` does (the `@` mode covers it). Offer
+it through a provider instead, with one entry per argument set
+(`actionName` + `args`, like the `!` mode above).
+
+**In a layout of your own**, declare a `CommandPalette` anywhere in the window.
+It moves itself to the window's content item, above everything, when
+opened. Point `BrowserActions.commandPalette` at it for the keys:
+
+```qml
+BrowserController { id: ctl; tabs: tabs }
+BrowserActions { id: acts; controller: ctl; commandPalette: cmdPalette }
+KeyBindings { id: keys; actions: acts }
+CommandPalette {
+    id: cmdPalette   // not "palette": Qt 6 Items have a palette property that shadows it
+    actions: acts; keyBindings: keys; controller: ctl
+    historyStore: history; bookmarkStore: bookmarks   // optional
+}
+```
+
+Without a `controller`, set `tabs`, `navigate(url, newTab)` and
+`openAddresses: true` to open addresses. To list only your commands, set
+`providers: [cmdPalette.actionProvider]`. To keep Ctrl+K for pages, rebind the
+action:
+`bindings: ({ "palette.show": [{ sequence: "Ctrl+Shift+P", args: { prefix: ">" } }] })`.
+
+| Member | Description |
+|---|---|
+| `actions`, `keyBindings`, `controller`, `tabs`, `historyStore`, `bookmarkStore` | The sources: an `ActionRegistry`, `KeyBindings` for key hints, a `BrowserController` (open and closed tabs, opening addresses; `tabs` defaults to its `WebTabs`), a `HistoryStore` and a `BookmarkStore`. |
+| `providers` | Default `[tabProvider, actionProvider, bookmarkProvider, historyProvider, closedTabProvider, urlProvider]` (also properties). `addProvider(provider, index)`, `removeProvider(provider)`. |
+| `navigate(url, newTab)`, `selectTab(view)`, `isInternalUrl(url)`, `searchUrl`, `openAddresses` | How entries open (replaceable functions; the defaults use `controller`). `searchUrl` is the search entry's URL (`%s` = query). `openAddresses` (default: with a `controller`) offers the typed address and the search. |
+| `maxResults`, `sourceLimit`, `categoryNames` | At most 50 entries. With no prefix, at most 8 per source for bookmarks, history and closed tabs. `categoryNames` holds the display names of action categories (`"tab"` → "Tabs"). |
+| `recent`, `recentPath`, `maxRecent`, `clearRecent()` | Recently run commands. |
+| `panelWidth`, `topMargin`, `rowHeight`, `maxVisibleRows`, `backdropColor` | Look (colors and fonts come from `Style`). |
+| `text`, `input`, `prefix`, `query`, `prefixes`, `items`, `currentIndex`, `opened` | State: `text` is the input (writable, prefix included), `query` the text after the prefix, and `items` the listed entries. |
+| `open(prefix)`, `close()`, `toggle(prefix)`, `run(index, alternate)`, `removeItem(index)`, `update()`, `handleKey(event)`, `rowAt(index)`, `match(query, text)` | `run` returns false for a disabled entry. `match` is the ranking's matcher: it returns `{ tier, quality, positions }` or null. |
+| signals `activated(item, alternate)`, `closed()` | An entry ran, or the palette closed. |
+
+## History page
+
+`HistoryView` lists a `HistoryStore` newest first under day headings (Today,
+Yesterday, then dates) with a search field (every word must occur in the URL
+or title). Click an entry to open it, Ctrl/Shift+click or middle-click to open
+it in a new tab; × removes one entry, and "Clear history…" removes the last
+hour, today or everything. In the search field Up/Down/PgUp/PgDown select,
+Enter opens (Ctrl/Shift+Enter: new tab), Shift+Delete removes the selected
+entry, and Escape cancels "Clear history…", then clears the search, then
+closes. `Browser` shows it as an overlay with the `history.show` action
+(Ctrl+H) or `showHistory()`; a plain click opens the entry in the current
+tab and closes the overlay, a new-tab click opens a background tab and keeps
+it open.
+
+```qml
+// A history page of your own: in a PanelOverlay, or anchored anywhere.
+PanelOverlay {
+    id: historyOverlay
+    anchors.fill: parent
+    returnFocusTo: tabs.currentView
+    HistoryView {
+        anchors.fill: parent
+        store: history
+        onOpenRequested: (url, newTab) => {
+            if (newTab) tabs.openTab(url, true)
+            else { historyOverlay.close(); tabs.currentView.url = url }
+        }
+        onCloseRequested: historyOverlay.close()
+    }
+}
+Shortcut { sequence: "Ctrl+H"; onActivated: historyOverlay.toggle() }
+```
+
+| `HistoryView` member | Description |
+|---|---|
+| `store` | The `HistoryStore`. |
+| `filterText`, `count`, `model` | Search text; rows shown; the `HistoryModel` behind the list. |
+| `currentIndex` | Selected row (-1: none; typing selects the first match). |
+| `title`, `closable` | Heading (default "History"); show the × button. |
+| `clearing`, `status` | Read-only: the "Clear history…" choices are shown; last status message. |
+| `open(row, newTab)`, `remove(row)` | Emit `openRequested` for / remove a row (default: the selected one). |
+| `clearHistory(range)` | `"hour"`, `"today"`, `"all"` or a start time (ms or `Date`); returns the number removed. `askClear(show)` shows the choices. |
+| `entryAt(row)`, `rowAt(row)`, `dayLabel(day)` | The entry object, the row's delegate, a section label. |
+| `focusDefault()` | Focuses the search field. |
+| signals `openRequested(url, newTab)`, `closeRequested()` | |
+
+`PanelOverlay` is the host `Browser` uses for the history page and the
+userscript manager (opening one closes the other): its children fill a
+centred panel (`panelWidth` x `panelHeight`, default 820 x 600, shrunk to
+fit; `topMargin`, `sideMargin`) over a `backdropColor` backdrop.
+`open()` focuses the content (its `focusDefault()` when it has one),
+`close()` gives focus to `returnFocusTo`, `toggle()`; `available: false`
+keeps it closed; `closeOnBackdropClick`, `closeOnEscape` (Escape the content
+does not handle); `contentItem`, `panelItem`; signals `opened()`, `closed()`.
+
+## Bookmarks
+
+`Browser` puts the pieces together around its `bookmarkStore`: a star in
+the navigation bar, the bookmarks bar under it (`showBookmarksBar`,
+Ctrl+Shift+B), the bookmark manager overlay (Ctrl+Shift+O) and bookmark
+suggestions in the address bar. Each piece is a component of its own:
+
+- **`BookmarkButton`** (the star, an `IconButton`): ★ in the accent colour
+  when `view`'s URL is bookmarked in `store`, ☆ otherwise. A click bookmarks
+  the page and opens a small editor (name, folder, Remove, Done); on a
+  bookmarked page it opens the bookmark's editor (`editOnClick: false`:
+  removes it). `toggle()` adds / removes without the click semantics
+  (`bookmark.toggle`, Ctrl+D, uses it); `activate()` is the click;
+  `showEditorOnAdd`, `bookmarked`, `editor`. It keeps the bookmark's icon in
+  step with the page's favicon. `NavigationBar` shows one (`bookmarkButton`)
+  when its `bookmarkStore` is set.
+- **`BookmarksBar`**: the bookmarks of `folder` (default the store's
+  "Bookmarks bar") as a strip. Click opens (`openRequested(url, false)`),
+  middle click or Ctrl+click opens in a new tab (`newTab` true); folders open
+  drop-down menus with sub-menus and "Open all in tabs"; what does not fit
+  goes into the » menu; items can be dragged to reorder them or onto a
+  folder (`dragEnabled`); right click offers Open, Open in new tab, Edit…,
+  Delete, New folder…, Bookmark manager (`manageRequested()`) and, on empty
+  space, Hide bookmarks bar (`hideRequested()`). `showOtherFolder` adds an
+  "Other bookmarks" button at the right. `count`, `visibleCount`,
+  `overflowing`, `itemAt(i)`, `indexOf(id)`, `activate(i, newTab)`,
+  `openFolder(i)`, `openOverflow()`, `showContextMenu(id, x, y)`, `menu`,
+  `editor`, `contextMenu`.
+- **`BookmarkMenu`**: the folder drop-down on its own, for a "bookmarks"
+  menu button: `popup(folder, item, x, y)`, `close()`, `openAll(folder)`,
+  signals `openRequested(url, newTab)`, `contextMenuRequested(id, x, y)`,
+  `closed()`.
+- **`BookmarkEditor`**: the edit card: `edit(id, anchorItem, { added })`,
+  `newFolder(parentId, index, anchorItem)`, `accept()`, `cancel()`,
+  `remove()`, `showUrl`, signal `finished(id, removed)`. Enter or a click
+  outside saves, Escape cancels.
+- **`BookmarkManager`**: the manager page: folder tree on the left, the
+  folder's contents (or search results over all bookmarks) on the right,
+  ✎ edit, × delete, "New folder", ↑ parent, and "Import / export" of
+  Netscape HTML or JSON files (`filePath`, `importFile()`,
+  `exportFile("html" | "json")`). Click selects, double click or Enter
+  opens (a folder: shows it), middle click / Ctrl+click / Ctrl+Enter opens in
+  a new tab (a folder: all its bookmarks); in the search field Up/Down
+  select, Ctrl+Up/Down move the selected item, F2 edits, Shift+Delete (or
+  Delete with an empty search) removes, Backspace with an empty search goes
+  up, Escape clears the search, then closes. `store`, `currentFolder`,
+  `filterText`, `currentIndex`, `count`, `model`, `folderModel`, `status`,
+  `title`, `closable`, `selectFolder(id)`, `open(row, newTab)`,
+  `remove(row)`, `edit(row)`, `newFolder()`, `moveBy(row, delta)`,
+  `entryAt(row)`, `rowAt(row)`, `folderRowAt(row)`, `focusDefault()`,
+  signals `openRequested(url, newTab)`, `closeRequested()`.
+
+The menus and editors are drawn in the window's content item above
+everything else, so they work wherever the bar or button sits. A layout of
+your own:
+
+```qml
+BookmarkStore { id: bookmarks }
+Column {
+    anchors.fill: parent
+    NavigationBar { id: nav; width: parent.width; view: tabs.currentView; bookmarkStore: bookmarks }
+    BookmarksBar {
+        id: bar
+        width: parent.width
+        store: bookmarks
+        onOpenRequested: (url, newTab) => newTab ? tabs.openTab(url, true) : tabs.currentView.url = url
+        onManageRequested: managerOverlay.open()
+        onHideRequested: visible = false
+    }
+    WebTabs { id: tabs; width: parent.width; height: parent.height - y }
+}
+PanelOverlay {
+    id: managerOverlay
+    anchors.fill: parent
+    BookmarkManager {
+        anchors.fill: parent
+        store: bookmarks
+        onOpenRequested: (url, newTab) => {
+            if (newTab) tabs.openTab(url, true)
+            else { managerOverlay.close(); tabs.currentView.url = url }
+        }
+        onCloseRequested: managerOverlay.close()
+    }
+}
+BrowserActions {          // Ctrl+D, Ctrl+Shift+B, Ctrl+Shift+O
+    bookmarkStore: bookmarks
+    bookmarkButton: nav.bookmarkButton
+    bookmarkManager: managerOverlay
+    bookmarksBarTarget: bar         // its `visible` (bookmarksBarProperty) is toggled
+    // ...
+}
+```
+
+In `Browser`: `bookmarkStore` (null disables bookmarks: no star, bar,
+manager or suggestions), `showBookmarksBar` (default true), `bookmarksBar`,
+`bookmarkManager`, `bookmarkManagerVisible`, `showBookmarks()`,
+`hideBookmarks()` and `openBookmark(url, newTab)` (in the current tab, or a
+background tab next to it, as the bar and manager do).
+
+## Site settings
+
+`Browser` remembers per-site choices in its `siteSettings` (a
+[`SiteSettings`](api.md#sitesettings-and-sitesettingsmodel) on
+`site-settings.json`; set it to `null` to turn per-site settings off):
+
+- **Permissions.** The permission card of `RequestOverlay` has a "Remember
+  this decision" checkbox, on by default. A remembered Allow or Block is
+  stored for the requesting origin and answers later requests of that origin
+  before any card shows, also after a restart. "Ask" (the default) shows the
+  card.
+- **Zoom.** With `WebTabs.zoomPolicy: "origin"` (the default) zooming a tab
+  stores the zoom for its origin, applies it to the origin's other tabs and
+  restores it on every navigation to the origin (as Chrome does). A zoom
+  equal to what the site gets anyway removes the stored value.
+  `zoomPolicy: "tab"` keeps a zoom per tab instead: `zoomFactor` is left
+  alone across navigations and nothing is stored.
+- **JavaScript, images and pop-ups** are pushed into Chromium's content
+  settings before every navigation (`navigationRequested`), so a `block`
+  takes effect from the next document load. `popups: "block"` (the default)
+  is Chromium's pop-up blocker: `window.open()` without a user gesture is
+  dropped; with `allow` it reaches `newWindowRequested` like any pop-up.
+- **The site info card** (`SiteInfo`, the ⓘ button left of the address
+  field, action `site.info`): the origin, the connection (secure, insecure,
+  certificate error, with the certificate's subject, issuer and expiry),
+  Ask / Allow / Block for camera, microphone, location, notifications and
+  clipboard, Allow / Block for JavaScript, images and pop-ups, zoom − / + /
+  reset, "Reset all for this site", "Clear cookies and site data" (DevTools
+  `Storage.clearDataForOrigin` with all storage types) and a link to the
+  site settings page. Changing JavaScript, images or pop-ups offers a
+  "Reload".
+- **The site settings page** (`SiteSettingsManager` in a `PanelOverlay`,
+  action `site.settings`): every stored site (origins, hosts, `[*.]`
+  patterns and the `*` default) with its values as chips; × on a chip
+  resets one value, "Reset" a site, "Reset all…" (with a confirmation)
+  everything. Searchable by site and key names.
+
+Neither action has a default key; bind them if you like
+(`bindings: ({ "site.info": ["Ctrl+I"] })`).
+
+**`SiteInfo`**: `view`, `store`, `anchorItem` (where `open()` /
+`toggle()` place it without an argument), `settingKeys` (the rows:
+`[{ key, label }]`; keys the origin stores are listed too), `storeZoom`
+(zoom changes are stored for the site; `false`: they only change
+`zoomFactor`), `zoomStep` (0.1), `showClearData`, `showManageLink`;
+read-only `opened`, `url`, `origin`, `hasSettings` (http(s) pages with a
+store), `security` (`"secure"`, `"insecure"`, `"certificate-error"`,
+`"file"`, `"internal"`), `rows`, `needsReload`, `status`, `card`.
+`open(anchor)`, `close()`, `toggle(anchor)`, `value(key)`,
+`isCustom(key)` (the origin itself stores it), `setValue(key, value)`,
+`zoomIn()`, `zoomOut()`, `resetZoom()`, `resetAll()`,
+`clearSiteData(callback(ok, error))`, `reload()`; signals
+`siteDataCleared(origin, ok)`, `manageRequested()`. Without a `store` it
+shows the connection and "Clear cookies and site data" only. It is drawn in
+the window's content item above everything else.
+
+**`SiteSettingsManager`**: `store`, `filterText`, `currentIndex`, `count`,
+`model` (a `SiteSettingsModel`), `title`, `closable`, `confirming`,
+`status`; `focusDefault()`, `entryAt(row)`, `rowAt(row)`,
+`resetSite(row, key)`, `askResetAll()`, `resetAll()`; signal
+`closeRequested()`. In the search field Up/Down/PgUp/PgDown select,
+Shift+Delete resets the selected site, Escape cancels "Reset all…", then
+clears the search, then closes.
+
+A layout of your own gets everything without `Browser`:
+
+```qml
+SiteSettings { id: sites }
+Column {
+    anchors.fill: parent
+    NavigationBar { id: nav; width: parent.width; view: tabs.currentView; siteSettings: sites }
+    WebTabs { id: tabs; width: parent.width; height: parent.height - y; siteSettings: sites }
+}
+RequestOverlay { anchors.fill: parent; tabs: tabs }   // "Remember this decision"
+PanelOverlay {
+    id: sitesOverlay
+    anchors.fill: parent
+    SiteSettingsManager { anchors.fill: parent; store: sites; onCloseRequested: sitesOverlay.close() }
+}
+BrowserActions {
+    siteInfo: nav.siteInfo             // site.info
+    siteSettingsManager: sitesOverlay  // site.settings
+    // ...
+}
+```
+
+or only parts of it, e.g. a site info card on a button of your own, a
+policy set in code, or a store used only for lookups:
+
+```qml
+SiteInfo { id: info; view: tabs.currentView; store: sites; storeZoom: tabs.zoomPolicy === "origin" }
+IconButton { text: "ⓘ"; onClicked: info.toggle(this) }
+
+Component.onCompleted: {
+    sites.set("*", "javascript", "block")                  // JavaScript off by default
+    sites.set("[*.]example.com", "javascript", "allow")    // ... but on for example.com
+    sites.set("https://meet.example.com", "camera", "allow")
+}
+// An app setting of your own, looked up per site:
+// sites.set("https://news.example", "readerMode", true)
+// sites.effective(view.url, "readerMode")
+```
+
+Notes:
+
+- Chromium keeps zoom **per host**, so two origins on one host (different
+  ports or schemes) share the zoom of the tab that applied it last; the
+  store still keeps them apart and each tab gets its origin's zoom again on
+  its next navigation.
+- Without `RequestOverlay` (or anything else with `interceptPermissions`)
+  `WebTabs` still answers remembered decisions; requests that would "ask"
+  are dismissed.
+- Content settings live in the Chromium profile as well (Chromium persists
+  them). `SiteSettings` writes the exceptions of the origins it applied and
+  the `*` defaults, and resets them to `"default"` when they are removed, so
+  the store stays the source of truth. `contentSettings: false` leaves
+  Chromium alone.
+- `navigator.permissions.query()` reads Chromium's content settings, so
+  pages see a remembered decision as `"granted"` / `"denied"` (with
+  `contentSettings: true`); "ask" reads as `"prompt"`.
+
+## Sessions
+
+`SessionStore` keeps the open tabs of a `WebTabs` (URL, title, favicon, zoom,
+mute, which tab is current) and the recently closed tabs of a
+`BrowserController` in `Cef.dataDir/<name>.json`, and reopens them:
+
+```qml
+WebTabs { id: tabs; anchors.fill: parent }
+BrowserController { id: ctl; tabs: tabs }
+SessionStore { id: session; tabs: tabs; controller: ctl }   // Cef.dataDir/session.json
+Component.onCompleted: {
+    // Reopen last time's tabs; background tabs stay unloaded until selected.
+    if (session.restore().length === 0) tabs.openTab("https://example.com")
+}
+```
+
+It writes at most `saveDelay` ms (default 1000) after a change (tabs opened,
+closed, moved or selected, navigations, titles, zoom, ...) and when the
+application quits or the store is destroyed. While the app runs, the file is
+marked as running: if the next start still finds the mark, the previous run
+crashed (`crashed`). The session read at start-up stays available as `saved`
+until `restore()` uses it, even after the file has been overwritten, so a
+"Restore previous session" action works at any time.
+
+| `SessionStore` | |
+|---|---|
+| `tabs`, `controller` | The `WebTabs` to save and restore, and the `BrowserController` whose `closedTabs` are kept (optional). Closed tabs are put back into `controller.closedTabs` at start-up whatever the restore policy. |
+| `name` | File name without `.json`, under `Cef.dataDir` (default `"session"`). Give each store of a process its own name: a second store on the same file warns and does not write. |
+| `enabled` | Write the file (default: `!Cef.temporaryProfile`, so a second process sharing the profile leaves the first one's session alone). A disabled store still reads it. |
+| `saveDelay`, `lazy` | Debounce in ms; `restore()`'s default for `lazy` (true). |
+| `isInternalUrl`, `internalTabUrl` | Tabs whose URL satisfies `isInternalUrl` (default: the controller's) are saved without their URL (e.g. a big `data:` new-tab page) and restored as `internalTabUrl` (default `tabs.homeUrl`). |
+| `maxIconLength` | Favicons (often `data:` URLs) longer than this are not saved (default 4096). |
+| `saved`, `hasSavedSession`, `crashed`, `loaded`, `filePath` | Read-only. `saved` is `{ tabs: [{ url, title, icon, zoom, muted, internal }], current, closed, savedAt }` or null. |
+| `restore(options)` | Opens the saved tabs, selects the saved current tab and returns the new views. `options`: `replace` (close the open tabs first; default: add after them), `lazy`, `session` (restore this object instead, e.g. an earlier `snapshot()`; `saved` is kept). |
+| `snapshot()`, `save()`, `clear()` | The current state as it is saved; write now; forget `saved` and the closed tabs. |
+
+**Lazy tabs.** With `lazy`, background tabs restore *discarded*
+(`CefWebView.discarded`): the view exists and shows its saved title and
+favicon in the tab strip, but no Chromium browser is created until the tab is
+selected (or navigated or reloaded). `WebTabs.discard(index)` /
+`BrowserController.discardTab(tab)` / the `tab.discardOthers` action do the
+same to a loaded background tab to free its memory.
+
+**History.** Only each tab's current page is restored, not its back/forward
+list: Chromium cannot rebuild a navigation history from the outside (CEF has
+no session-restore API, and replaying the URLs would reload every page).
+`CefWebView.navigationHistory()` lists a live tab's entries, e.g. for a
+back-button menu, and `goToHistoryEntry(i)` jumps to one.
+
+**Recently closed tabs.** `controller.closedTabs` holds the last
+`closedTabsLimit` (25) closed tabs; `reopenClosedTab(i)` brings one back at
+its old position. `RecentlyClosedMenu` lists them, most recent first:
+
+```qml
+RecentlyClosedMenu { id: closedMenu; controller: ctl }
+IconButton { text: "↺"; onClicked: closedMenu.popup(this, 0, height) }
+```
+
+Properties `maxEntries` (15), `showReopenAllEntry`, `showClearEntry`, signal
+`reopened(view)`; `popup(item, x, y)`, `close()`, `trigger(i)`.
+
+**In `Browser`.** A `SessionStore` named `sessionName` (`"session"`) exists by
+default (`sessionStore: null` removes it). `restoreSession` decides what
+start-up does: `"ifCrashed"` (default) reopens the session only after a crash,
+`"always"` every time, `"never"` not at all; the `session.restore` action
+reopens it later. `initialUrls` open after the restored tabs, and the first
+of them is selected (so a URL given on the command line shows up in front of
+the old session); with neither, one home tab opens. `sessionRestored` tells
+whether the session was reopened. Right-clicking a tab opens `tabMenu`
+(reload, duplicate, mute, discard, close others / to the right, reopen,
+recently closed tabs); `tab.recentlyClosed` shows `recentlyClosedMenu`.
+
+## Userscripts
+
+Greasemonkey / Tampermonkey / Violentmonkey-style userscripts, injected
+natively (through the DevTools protocol, no extension needed).
+`UserScriptStore` keeps the scripts and their values; attach it to views:
+
+```qml
+UserScriptStore { id: userScripts }                 // files under Cef.dataDir/userscripts/
+WebTabs { userScriptStore: userScripts }            // every tab, from its first page on
+CefWebView { id: web; Component.onCompleted: userScripts.attach(web) }   // or single views
+...
+userScripts.install(sourceText)                     // { ok, script, updated, error, warnings }
+userScripts.installFromUrl("https://example.com/x.user.js", result => ...)
+```
+
+`Browser` has one (`userScriptStore`) and a manager for it (Ctrl+Shift+U,
+see [Managing scripts](#managing-scripts)).
+
+| `UserScriptStore` member | Description |
+|---|---|
+| `directory` | Where `scripts.json` and `values.json` live: relative to `Cef.dataDir` (default `"userscripts"`) or absolute. |
+| `scripts`, `count`, `loaded` | Installed scripts in run order (reassigned on every change; usable as a view model). Each is `{ id, name, namespace, version, description, author, icon, homepage, enabled, source, url, installDate, updateDate, meta, grants, world, runAt, noframes, matchSummary, warnings, requires, pending, error }`. |
+| `install(source, { url, enabled })` | Install, or update the script with the same `@namespace` + `@name` (keeping its id, enabled state and values). `url` is the base for relative `@require`s. Returns `{ ok, script, updated, error, warnings }`. |
+| `installFromUrl(url, callback(result))` | Fetch (`http(s):`, `file:`, `data:`) and install. |
+| `update(id, source)`, `remove(id)`, `setEnabled(id, enabled)`, `move(from, to)`, `script(id)` | |
+| `scriptsFor(url, includeDisabled)` | Scripts whose rules match a top-level `url`. |
+| `values(id)`, `setValue(id, key, value)`, `deleteValue(id, key)`, `clearValues(id)` | A script's GM storage (JSON values). |
+| `attach(view)`, `detach(view)`, `isAttached(view)` | Inject into a `CefWebView`. A view attached before its browser exists gets the scripts on its first page; otherwise from its next document on. |
+| `runningScripts(view)` | Ids of the scripts that run in the view's current top-level document, as reported by the page. |
+| `isApplied(view)`, `whenApplied(view, callback)` | Whether / once every change made so far is registered with the view (its next document gets it). Useful before navigating from code right after a change. |
+| `fetchSource(url, callback(text, error))` | Fetch a script without installing it (to review it). |
+| `save()`, `reload()` | Write now / re-read both files (also saved automatically). |
+| `parseMetadata(source)`, `matches(patternOrMeta, url)` | The parser and URL rules, for tools and tests. |
+| signals `installed(script, updated)`, `removed(id)`, `valuesChanged(id)`, `runningChanged(view)` | |
+
+Every change (install, update, enable/disable, remove, values) applies to
+documents that start afterwards, in every attached view and tab; pages that
+are already open keep what they started with (reload them).
+
+**Metadata.** `@name` (required), `@namespace`, `@version`, `@description`,
+`@author`, `@icon`, `@homepage`, `@downloadURL`/`@updateURL` (stored only:
+there is no automatic updating), `@match`, `@include`, `@exclude`,
+`@exclude-match`, `@run-at`, `@grant`, `@noframes`, `@require`,
+`@inject-into`. Unknown keys are kept in `meta.other`.
+
+- `@match` / `@exclude-match`: Chrome match patterns, `scheme://host/path` with
+  `*` (`*` scheme = http and https), `*.` host prefixes, any port unless the
+  pattern names one, and `<all_urls>`.
+- `@include` / `@exclude`: globs (`*` = anything, case-insensitive) or
+  `/regular expressions/flags`. No `@match` and no `@include`: every page.
+- Scripts only run on `http(s):`, `file:`, `ftp:` and `data:` documents
+  (never `about:`, `chrome:`, ...).
+- `@run-at`: `document-start` (before any page script; `document.documentElement`
+  may not exist yet), `document-body` (once `<body>` exists), `document-end`
+  (default; at `DOMContentLoaded`, before the page's own listeners) or
+  `document-idle` (just after `DOMContentLoaded`). Scripts with the same
+  `@run-at` run in list order.
+- `@noframes`: top-level documents only; otherwise scripts also run in
+  subframes rendered by the same process (see limitations).
+- `@require`: fetched once at install time (relative URLs against the
+  script's URL) and run before the script, in the same scope. A script runs
+  once all its requires arrived (`pending`), and not at all if one failed
+  (`error`).
+
+**APIs.** `GM_info` and `GM_log` are always there; the others need a `@grant`
+(either `GM_x` or `GM.x` grants both forms). `@grant none` grants nothing;
+a script without any `@grant` gets the APIs its source mentions.
+
+| API | Notes |
+|---|---|
+| `GM_getValue`, `GM_setValue`, `GM_deleteValue`, `GM_listValues` (+ `GM.*` promise forms) | JSON values, per script. Reads are synchronous from a copy seeded into the page; writes update it at once and are sent to the host, which persists them (`values.json`) and seeds later documents of every view. Two tabs open at the same time do not see each other's writes until their next navigation (no `GM_addValueChangeListener`). |
+| `GM_addStyle(css)` / `GM.addStyle` | Adds a `<style>` (as soon as there is a root element); returns it. |
+| `GM_openInTab(url, background)` / `GM.openInTab` | Emits the view's `newWindowRequested(url, true, background)` (`WebTabs` opens a tab). Options `{ active: false }` / `{ loadInBackground: true }` mean background; the default is foreground. The returned handle's `close()` does nothing. |
+| `GM_setClipboard(text)` / `GM.setClipboard` | `Cef.copyToClipboard`. |
+| `GM_xmlhttpRequest(details)` / `GM.xmlHttpRequest` | Content-world scripts only; `http(s)` only. Done by Qt's network stack (no cross-origin restrictions, **no Chromium cookies**), text responses (`responseType: "json"` parsed); `method`, `url`, `headers`, `data`, `timeout`, `context`, `onload`/`onerror`/`ontimeout`/`onabort`/`onloadend`/`onreadystatechange` (final state only), `abort()`. `@connect` is not enforced. |
+| `GM_info` | `{ script: { name, namespace, version, description, author, matches, includes, excludes, grant, runAt, ... }, scriptMetaStr, scriptHandler: "CefQml", version, injectInto }`. |
+| `unsafeWindow` | The page's `window` in the page world; in the content world, the isolated world's `window` (DOM only, no page globals). |
+
+Not supported: `GM_notification`, `GM_getResourceText`/`GM_getResourceURL`
+(`@resource`), `GM_addValueChangeListener`, `GM_registerMenuCommand`,
+`GM_download`, `GM_cookie`, `window.onurlchange`, automatic updates.
+
+**Isolation.** Each script runs in one of two JavaScript worlds, chosen by
+`@inject-into` (`page`, `content` or `auto`, the default):
+
+- *page*: the page's own world. The script sees the page's variables and
+  vice versa, like a `<script>` tag. `auto` picks it for scripts that need no
+  privileged API (`@grant none`, only `GM_info`/`GM_log`) and for scripts
+  that ask for `unsafeWindow`.
+- *content*: an isolated world, like an extension content script: same DOM,
+  separate JavaScript globals. `auto` picks it for every script with a
+  privileged grant, so that the page cannot reach its storage, its clipboard
+  and tab access or `GM_xmlhttpRequest`.
+
+The host only accepts GM messages for scripts of the world they come from and
+within their grants; a page can therefore at most act as its own page-world
+scripts (which share its world anyway). Each world's channel is a DevTools
+binding that is removed, together with the hidden queue the scripts are
+loaded through, before any page script runs.
+
+**How it works.** For each attached view the store calls
+`Runtime.enable` and `Runtime.addBinding` (one binding per world), then
+registers, with `Page.addScriptToEvaluateOnNewDocument`, one entry per
+enabled script (wrapped in a function, so a syntax error only breaks that
+script) and one runtime per world, which runs last: it takes the bindings
+and the queued scripts, checks `@match`/`@include`/`@exclude`/`@noframes`
+against the document and runs the scripts at their `@run-at` with their GM
+API and seeded values. Chromium runs these entries in every new document of
+the view, main frame and same-process subframes, before the page's own
+scripts and regardless of its Content Security Policy. Registrations made
+before the browser exists are queued and land before the view's first page
+(the view starts on an internal `about:blank` until its DevTools setup is
+done). Changing the scripts re-registers them; changing values only replaces
+the runtimes.
+
+**Limitations.** Cross-site iframes that Chromium puts in another renderer
+process (site isolation) do not get scripts (the DevTools session only
+covers the view's main target; `--disable-site-isolation-trials` in
+`CEF_QML_FLAGS` should keep them in-process, untested). `about:blank` and `srcdoc` frames never run scripts.
+Values are seeded into every matching document, so keep them small. A page's
+CSP may block `GM_addStyle` styles. Two `UserScriptStore`s on the same
+directory (or two processes) overwrite each other's files.
+
+### Managing scripts
+
+`UserScriptManager` is the UI for a store, built from plain QtQuick items
+and themed by `Style`:
+
+```qml
+UserScriptManager { store: userScripts; view: tabs.currentView; onCloseRequested: visible = false }
+```
+
+It lists the scripts in run order with an enable switch, name, version,
+description, where they run (match summary, world, `@run-at`, stored
+values), errors and warnings, and a "running on this page" badge for the
+scripts that run in `view`'s current document. Each script can be edited
+(source editor; Ctrl+S saves), have its values cleared, or be removed (click
+Remove twice). New scripts come from a template for the current site
+("New"), from the clipboard ("Paste") or from a URL ("Install…"); a fetched
+script opens in the editor for review and is installed with "Install".
+Escape closes the editor when nothing changed, otherwise the manager.
+API: `edit(id)`, `newScript(source)`, `pasteScript()`, `review(url)`,
+`save()`, `cancelEdit()`, `toggle(id)`, `setEnabled(id, on)`, `remove(id)`,
+`clearValues(id)`, `template()`; read-only `editing` (`""`, `"new"` or an
+id), `editorText`, `editorModified`, `editorUrl`, `runningIds`, `status`,
+`statusIsError`; signal `closeRequested()`. Its items have `objectName`s for
+tests and automation (listed in `UserScriptManager.qml`).
+
+`Browser` shows it as an overlay with the `userscripts.manage` action
+(Ctrl+Shift+U), and when a tab finishes loading an `http(s):` or `file:` URL
+ending in `.user.js` it opens the manager reviewing that script
+(`offerUserScriptInstall: false` turns that off). The script is fetched again
+by Qt, without the page's cookies.
+
+## Actions, key bindings and scripting
+
+Everything the browser does from the keyboard is a named **action**
+(`BrowserAction`) in an `ActionRegistry`; a `KeyBindings` item maps keys to
+actions. `Browser` has all three (`actions`, `keyBindings`, `controller`),
+and the same pieces work in a layout of your own.
+
+| Action | Default keys | Args |
+|---|---|---|
+| `tab.new` | Ctrl+T | `{ url, background, index }`; without `url` opens `homeUrl` and focuses the address field |
+| `tab.close` | Ctrl+W, Ctrl+F4 | `{ index }` |
+| `tab.next`, `tab.previous` | Ctrl+Tab, Ctrl+PgDown / Ctrl+Shift+Tab, Ctrl+PgUp | |
+| `tab.select` | Ctrl+1..8 (tabs 1..8), Ctrl+9 (last tab) | `{ index }` (negative: from the end) |
+| `tab.duplicate` | | |
+| `tab.reopenClosed` | Ctrl+Shift+T | `{ index }` into `closedTabs` (default: the most recent) |
+| `tab.recentlyClosed` | | shows the `recentlyClosedMenu`; `{ item, x, y }` places it |
+| `tab.discardOthers` | | discards every background tab |
+| `session.restore` | | reopens the saved session (`sessionStore.restore()`); enabled while there is one |
+| `nav.back`, `nav.forward` | Alt+Left, Alt+Right | |
+| `nav.reload`, `nav.reloadHard` | Ctrl+R, F5 / Ctrl+Shift+R, Shift+F5 | |
+| `nav.stop`, `nav.home` | – / Alt+Home | |
+| `address.focus` | Ctrl+L, F6, Alt+D | |
+| `page.find`, `page.findNext`, `page.findPrevious` | Ctrl+F / F3, Ctrl+G / Shift+F3, Ctrl+Shift+G | |
+| `zoom.in`, `zoom.out`, `zoom.reset` | Ctrl+=, Ctrl++ / Ctrl+- / Ctrl+0 | |
+| `edit.undo`, `edit.redo`, `edit.cut`, `edit.copy`, `edit.paste`, `edit.selectAll`, `page.copyUrl` | | |
+| `window.fullscreen` | F11 | `checked` reflects the window state |
+| `userscripts.manage` | Ctrl+Shift+U | shows / hides the userscript manager; `checked` while shown |
+| `history.show` | Ctrl+H | shows / hides the history page; `checked` while shown |
+| `bookmark.toggle` | Ctrl+D | bookmarks the page (with `bookmarkButton`: and opens its editor) or removes its bookmarks; `checked` while bookmarked |
+| `bookmarks.showBar` | Ctrl+Shift+B | checkable: shows / hides the bookmarks bar; `{ show }` sets it |
+| `bookmarks.manage` | Ctrl+Shift+O | shows / hides the bookmark manager; `checked` while shown |
+| `site.info` | | shows / hides the site information card (`SiteInfo`) of the current page; `checked` while shown |
+| `site.settings` | | shows / hides the site settings page (`SiteSettingsManager`); `checked` while shown |
+| `palette.show` | Ctrl+Shift+P (commands), Ctrl+K | shows / hides the command palette; `{ prefix }` opens a mode (`">"`, `"@"`, `"*"`, `"#"`); `checked` while shown |
+| `hints.open` | Alt+F | link hints: typing a label clicks the element; args: `LinkHints.show()` options (e.g. `{ modifiers: Qt.ControlModifier }`); needs `linkHints` |
+| `hints.newTab` | Alt+Shift+F | link hints for links: opens one in a background tab (`{ background: false }`: in front) |
+| `hints.copyLink` | | link hints for links: copies one's address |
+| `hints.focusInput` | | focuses the page's first text field, or the next one while one has the focus (args: `BrowserController.focusInput()` options) |
+| `page.scrollDown`, `page.scrollUp`, `page.scrollLeft`, `page.scrollRight` | | scrolls `controller.scrollStep` CSS px (`{ amount }`, `{ smooth }`) |
+| `page.scrollPageDown`, `page.scrollPageUp` | | scrolls 0.9 of the visible height (`{ pages }`) |
+| `page.scrollTop`, `page.scrollBottom` | | |
+| `devtools.toggle` | F12, Ctrl+Shift+I | opens / closes the DevTools of the current tab (`{ view }`: of that view; on a DevTools tab: closes it); `checked` while open; needs `devTools` |
+| `devtools.inspect` | | `{ view, x, y }`: opens DevTools and reveals the element at (x, y) (view coordinates); the context menu's "Inspect" |
+
+Every action has a human-readable `text`, and `enabled` follows the state
+(e.g. `nav.back` only with history). Disabled actions do not run, and their
+keys go through to the page or the focused field. Actions without default
+keys (`nav.stop`, `edit.*`, `page.scroll*`, `site.*`) are meant for menus, palettes and
+your own bindings: window-wide Escape, Ctrl+C or arrow keys would take those
+keys from pages. Window-wide keys always win over the page: Alt+F and
+Alt+Shift+F shadow a page's `accesskey="f"` (Alt+key on Linux); rebind
+`hints.*` if that matters to you.
+
+**Rebinding keys.** `bindings` maps an action name to its keys, replacing the
+action's defaults; `[]` unbinds it. A key is a sequence string (`"Ctrl+K"`,
+`"Ctrl+K, Ctrl+S"`), a `StandardKey`, or `{ sequence, args }`:
+
+```qml
+Browser {
+    bindings: ({
+        "tab.new": ["Ctrl+T", "Ctrl+N"],                          // add a key
+        "nav.back": ["Alt+Left", "Ctrl+["],
+        "zoom.reset": [],                                          // unbind
+        "tab.select": [{ sequence: "Alt+1", args: { index: 0 } },  // keys with arguments
+                       { sequence: "Alt+9", args: { index: -1 } }],
+    })
+}
+```
+
+At run time: `keyBindings.bind("page.find", ["Ctrl+F", "/"])`,
+`unbind(name)`, `reset(name)` (back to the defaults; `reset()` for all), and
+for menus and tooltips `sequencesFor(name)` (`["Ctrl+T", "Ctrl+N"]`) and
+`hint(name)` (the first one). `entries` lists the effective bindings.
+
+**Conflicts.** One key can only run one action (Qt fires no `Shortcut` at all
+when two claim the same key), so `KeyBindings` gives each key to one action:
+a user binding beats an action's default, and between two of the same kind
+the later one wins (the later key in `bindings`, the latest `bind()`, the
+action registered last). Conflicts are logged once and listed in
+`conflicts` as `{ sequence, action, overridden }`. Bindings of names that do
+not exist (yet) are inactive.
+
+**Disabling and modes.** `keyBindings.enabled = false` releases every key
+(e.g. while an overlay of yours has focus). `modeBindings` holds alternative
+maps, active while `mode` names one; actions a mode does not mention keep
+their keys:
+
+```qml
+Browser {
+    id: browser
+    property bool viMode: false   // e.g. toggled by an action of yours
+    // Single letters are window-wide while the mode is on: only use such a
+    // mode while the user is not typing (see the modal example in
+    // "Link hints and keyboard browsing").
+    keyBindings.modeBindings: ({ "vi": { "nav.back": ["H"], "nav.forward": ["L"], "tab.close": ["D"] } })
+    keyBindings.mode: viMode ? "vi" : ""
+}
+```
+
+**Custom actions.** Declare a `BrowserAction` with a `registry`, or `add()`
+one; an action with the name of a built-in one replaces it:
+
+```qml
+Browser {
+    id: browser
+    bindings: ({ "app.duplicateAndPin": ["Ctrl+Shift+D"] })   // optional: your own keys
+
+    BrowserAction {
+        registry: browser.actions
+        name: "app.copyTitle"; text: "Copy page title"
+        defaultShortcuts: ["Ctrl+Shift+C"]
+        enabled: browser.currentView !== null
+        onTriggered: args => Cef.copyToClipboard(browser.title)
+    }
+    Component.onCompleted: browser.actions.add({
+        name: "app.duplicateAndPin", text: "Duplicate tab and move it first",
+        onTriggered: args => browser.controller.moveTab(browser.controller.duplicateTab(), 0)
+    })
+}
+```
+
+Run any action by name: `browser.trigger("tab.select", { index: 2 })` returns
+whether it ran. `actions.model` (each entry has `name`, `text`, `category`,
+`enabled`, ...) and `keyBindings.hint(name)` are what menus and the
+[command palette](#command-palette) list; every action you add shows up in
+the palette (unless `showInPalette: false`).
+
+**Scripting navigation.** `navigate(target, opts, callback)` accepts a URL or
+typed text (an address or a search), loads it, and returns a `Promise` of the
+result; `callback(result)` is called with the same result. The promise never
+rejects: check `result.ok`.
+
+```qml
+// in the current tab
+browser.navigate("example.com").then(r => console.log(r.ok, r.view.title))
+// in a new background tab, with a callback
+browser.navigate("https://qt.io", { newTab: true, background: true }, r => {
+    if (!r.ok) console.warn("failed:", r.errorText || r.error)
+})
+// another tab, giving up after 10 s
+browser.navigate("https://example.org/slow", { tab: 2, timeout: 10000 })
+```
+
+| `BrowserController` | |
+|---|---|
+| `navigate(target, opts, callback)` | `opts`: `newTab`, `background`, `index` (where the new tab goes), `tab` (navigate that tab instead of the current one), `timeout` (ms). Navigating to the current URL reloads. |
+| `whenLoaded(view, callback, opts)` | Promise of the next (or current) main-frame load of `view`. |
+| Result | `{ ok: true, view, url, httpStatusCode }`, `{ ok: false, view, url, errorCode, errorText }` (Chromium `net::Error`), or `{ ok: false, view, error }` with `error` `"timeout"`, `"superseded"` (another navigation of the same view started waiting), `"closed"` (tab closed) or `"noTab"`. Same-document navigations (`#fragment`) report `httpStatusCode` 0. |
+| `openTab(url, opts, callback)` | Opens a tab (`url` empty: `homeUrl`) and returns its view at once. `opts`: `{ background, index }` or `true` for background; `callback(result)` after the load. |
+| `closeTab(tab)`, `selectTab(tab)`, `moveTab(tab, to)`, `duplicateTab(tab)`, `nextTab()`, `previousTab()` | `tab` is an index (negative counts from the end), a view, or nothing for the current tab. Return `false` when there is no such tab. |
+| `back(tab)`, `forward(tab)`, `reload(tab, ignoreCache)`, `stop(tab)`, `home(tab)`, `zoomIn(tab)`, `zoomOut(tab)`, `resetZoom(tab)` | |
+| `viewAt(tab)`, `indexOf(tab)`, `findTab(predicate(view, index))`, `findTabs(predicate)`, `tabForUrl(url or RegExp)` | Lookup; `findTab` and `tabForUrl` return the first match or `null`. |
+| `closedTabs` | Recently closed tabs, most recent last: `[{ url, title, icon, index, time, zoom }]` (`index`: position when closed; `time`: ms since the epoch), at most `closedTabsLimit` (25). Writable; a `SessionStore` persists it. Internal pages (`isInternalUrl`) are not remembered. |
+| `reopenClosedTab(i)`, `forgetClosedTab(i)`, `clearClosedTabs()` | Reopen `closedTabs[i]` (default: the most recent) at its old position with its title, icon and zoom, and return the view; remove one; remove all. |
+| `discardTab(tab)` | Free a background tab's browser (`WebTabs.discard()`). |
+| `scrollPage(how, opts, tab)` | Scrolls the page without focusing it: `how` is `"up"`, `"down"`, `"left"`, `"right"` (`scrollStep` CSS px, default 60, or `opts.amount`), `"pageUp"`, `"pageDown"` (`opts.pages` of the visible size, default 0.9), `"top"` or `"bottom"`; `opts.smooth` animates. It moves the scrollable element around the focused element or the middle of the page, else the document. Returns a Promise of `{ ok, moved, element, x, y }`. |
+| `focusInput(opts, tab)` | Focuses the view and a text field of its page: the first visible one, `opts.next` / `opts.previous` (relative to the focused one), or `opts.index`; `opts.select` selects its text. Promise of `{ ok, count, index }`. |
+| `showDevTools(tab)`, `closeDevTools(tab)`, `toggleDevTools(tab)`, `hasDevTools(tab)`, `inspectElement(x, y, tab)` | DevTools of a tab through `devTools` (a `DevToolsPanel`; `Browser` sets it). `showDevTools` returns the frontend view; for a DevTools tab they act on the tab it inspects. `closeDevTools` also works without `devTools`. |
+| `currentView`, `count`, `currentIndex`, `searchUrl`, `zoomStep`, `scrollStep`, `isInternalUrl`, `urlFor(text)` | |
+
+```qml
+// reuse a tab if one already shows the site
+const tab = browser.tabForUrl(/^https:\/\/github\.com\//)
+if (tab) browser.selectTab(tab)
+else browser.navigate("https://github.com", { newTab: true })
+```
+
+**In your own layout**, put the same pieces next to your `WebTabs`:
+
+```qml
+WebTabs { id: tabs }
+BrowserController { id: browse; tabs: tabs }
+BrowserActions {
+    id: actions
+    controller: browse
+    addressField: nav.addressField   // optional: address.focus
+    findBar: find                    // optional: page.find*
+    window: Window.window            // optional: window.fullscreen
+}
+KeyBindings { actions: actions; bindings: ({ "tab.new": ["Ctrl+N"] }) }
+```
+
+Give a key to one enabled `KeyBindings` per window: Qt treats a key claimed
+by two `Shortcut`s as ambiguous and fires neither (a disabled `Shortcut` can
+still take part). `KeyBindings` releases the keys of disabled actions and all
+keys while it is disabled, so several can take turns, but keep your own
+`Shortcut`s off the keys it uses.
+
+## Link hints and keyboard browsing
+
+`LinkHints` labels the clickable elements visible in a `CefWebView`, as in
+Vimium or qutebrowser; typing a label acts on its element. `Browser` has one
+(`linkHints`): Alt+F clicks, Alt+Shift+F opens a link in a background tab.
+In your own layout, put it over the view and hand it to `BrowserActions`:
+
+```qml
+Item {
+    WebTabs { id: tabs; anchors.fill: parent }
+    LinkHints { id: hints; anchors.fill: parent; view: tabs.currentView }
+}
+BrowserController { id: browse; tabs: tabs }
+BrowserActions { id: actions; controller: browse; linkHints: hints }   // hints.*
+KeyBindings { actions: actions }
+// or directly:
+Shortcut { sequence: "Ctrl+;"; onActivated: hints.show("copy") }
+```
+
+The labels are a QML overlay positioned with `mapToItem()` (the page's DOM is
+not changed), so the item must be above the view in z order and cover it; it
+may cover more, e.g. the whole window, and is only visible while hinting.
+Elements are found by a script in an isolated world (the page cannot see or
+break it): links, buttons, form fields, `summary`, `label`, `contenteditable`,
+`tabindex`, elements with a clickable ARIA `role` (`button`, `link`, `tab`,
+`checkbox`, `menuitem`, ...) or an `onclick` attribute, and (`pointerHeuristic`)
+other elements with `cursor: pointer`, in the main frame, its same-origin
+iframes and open shadow roots. Hidden, covered, disabled and off-screen
+elements are left out. Positions follow the page zoom, pinch zoom and the
+device pixel ratio.
+
+| Mode (`show(mode, options)`) | Typing a label... |
+|---|---|
+| `"open"` (default) | clicks the element: a real, trusted click through `sendMouseClick()` (`options.modifiers`, e.g. `Qt.ControlModifier`) |
+| `"newTab"` | links only: a middle click, which `WebTabs` opens as a background tab (`options.background: false` or `backgroundTabs: false`: in front) |
+| `"copy"` | links only: copies the address |
+| `"focus"` | focuses the element (inputs too) |
+| `"hover"` | moves the pointer over it (menus that open on hover) |
+| `function (hint, view)` | calls it with the chosen hint |
+
+`options.elements` picks `"clickable"`, `"links"`, `"focusable"` or `"inputs"`
+(default by mode), `options.selector` any CSS selector instead, and
+`options.pointer` overrides `pointerHeuristic`.
+
+**Keys while hinting.** Label characters (either case) narrow the labels and
+act when one is complete. With `textFilter` (default), other characters
+filter the elements by their text (or address) and the labels are made again
+for the matches; with `activateSingleMatch` (default) a single match acts at
+once. Enter acts on the first match, Backspace takes back a character,
+Escape cancels, and so does a click, a wheel turn, losing the focus, a load
+or a resize of the view. While hinting, these keys go to the hints, not to
+the page or window-wide shortcuts; keys typed before the hints appear are
+kept. Afterwards the focus goes back where it was; the clicks (`"open"`,
+`"newTab"`) and `"focus"` give it to the view.
+
+| `LinkHints` | |
+|---|---|
+| `view` | The `CefWebView` to hint. |
+| `alphabet` | Label characters (default `"sadfjklewcmpgh"`). Labels are the shortest the number of hints allows, none a prefix of another. With digits (`"1234567890"`) letters always filter. |
+| `textFilter`, `activateSingleMatch`, `uppercaseLabels`, `pointerHeuristic`, `backgroundTabs` | Behavior, all default true. |
+| `labelColor`, `typedColor`, `labelBackground`, `labelBorder`, `outlineColor`, `fontFamily`, `fontPixelSize` | Look. |
+| `active`, `busy`, `mode` | Hinting, still collecting, the current mode. |
+| `hints` | The elements found: `[{ index, kind ("link", "button", "input", "select", "label", "element"), tag, text, href, frame, x, y, width, height, clickX, clickY }]`; `x`..`height` in this item's coordinates, `clickX`/`clickY` where a click goes in view coordinates. |
+| `labels`, `matches`, `typed`, `filterText` | Each hint's label (`""` while filtered out), the hints still offered, the label characters typed, the filter text (writable). |
+| `show(mode, options)` | Starts hinting; returns false without a ready, visible view. Called again with the same mode while active, it cancels (so one key toggles). |
+| `cancel()`, `activate(hint or label or index)`, `type(text)`, `hintFor(label)` | Stop; act on a hint; type as if from the keyboard; look up a label. |
+| Signals | `shown(count)`, `activated(hint, mode)`, `canceled()`. |
+
+**A vim-like modal setup.** `KeyBindings` modes give single keys to actions
+only while the page itself has the focus, and `editableFocused` gives them
+back while a text field of the page has it:
+
+```qml
+Browser {
+    id: browser
+    keyBindings.mode: currentView && currentView.activeFocus
+                      && !currentView.editableFocused ? "normal" : ""
+    keyBindings.modeBindings: ({
+        "normal": {
+            "page.scrollDown": ["J"], "page.scrollUp": ["K"],
+            "page.scrollLeft": ["H"], "page.scrollRight": ["L"],
+            "page.scrollPageDown": [{ sequence: "D", args: { pages: 0.5 } }],
+            "page.scrollPageUp": [{ sequence: "U", args: { pages: 0.5 } }],
+            "page.scrollTop": ["G, G"], "page.scrollBottom": ["Shift+G"],
+            "hints.open": ["F"], "hints.newTab": ["Shift+F"],
+            "hints.copyLink": ["Y, F"], "page.copyUrl": ["Y, Y"],
+            "hints.focusInput": ["G, I"],
+            "nav.back": ["Shift+H"], "nav.forward": ["Shift+L"], "nav.reload": ["R"],
+            "tab.next": ["Shift+K"], "tab.previous": ["Shift+J"],
+            "tab.close": ["X"], "tab.reopenClosed": ["Shift+X"]
+        }
+    })
+}
+```
+
+The address bar, the find bar and other fields of yours keep every key
+because the view does not have the focus then; Escape in a text field of the
+page does not blur it (the page may use it), so click the page or use
+`hints.focusInput` / `address.focus` to move on. `tests/tst_linkhints.qml`
+runs this exact table.
+
+## Hot reload
+
+`examples/browser/dev.qml` runs the reference browser under `HotReload`: edit
+`examples/browser/BrowserApp.qml` (or any QML next to it), save, and the UI
+reloads in place, keeping its tabs: the app's `SessionStore` writes them on
+destruction and the new `Browser` restores them (`restoreSession: "always"`;
+with a temporary profile, where the store does not write, `BrowserApp` passes
+a `snapshot()` through `hotReload.state` instead). Command-line URLs are only
+opened by the first load (`hotReload.generation === 0`).
+
+```sh
+QML_IMPORT_PATH=build /usr/lib/qt6/bin/qml examples/browser/dev.qml
+# also live-edit the shared components:
+CEFQML_COMPONENTS=$PWD/CefQml/Components QML_IMPORT_PATH=build /usr/lib/qt6/bin/qml examples/browser/dev.qml
+```
+
+The same pattern works for your own app:
+
+```qml
+Window {
+    HotReload { anchors.fill: parent; source: "App.qml" }
+}
+```

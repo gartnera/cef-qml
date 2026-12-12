@@ -14,7 +14,7 @@
 #   cef-qml/qml/CefQml/                 plugin, qmldir, Components/
 #   cef-qml/lib/cef-qml/                libcef.so, resources, locales/, helper
 #   cef-qml/share/cef-qml/examples/     reference browser
-#   cef-qml/README.md, BUILDINFO, LICENSES/
+#   cef-qml/README.md, docs/ (reference), BUILDINFO, LICENSES/
 #
 # VERSION overrides the version in the file name (default: the meson project
 # version). STRIP overrides the strip program.
@@ -60,6 +60,10 @@ done
 cefdir=$src/subprojects/$(sed -n 's/^directory *= *//p' "$src/subprojects/cef.wrap")
 mkdir -p "$root/LICENSES"
 cp "$src/README.md" "$root/"
+# The reference the README links to (docs/*.md and their screenshots).
+mkdir -p "$root/docs/screenshots"
+cp "$src"/docs/*.md "$root/docs/"
+cp "$src"/docs/screenshots/*.png "$root/docs/screenshots/"
 cp "$cefdir/LICENSE.txt" "$root/LICENSES/CEF-LICENSE.txt"
 cp "$cefdir/README.txt" "$root/LICENSES/CEF-README.txt"
 # Licenses of Chromium and its third-party components.

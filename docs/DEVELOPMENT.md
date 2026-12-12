@@ -142,6 +142,8 @@ meson test -C build --print-errorlogs        # offscreen + wayland suites
 tests/run.sh build offscreen                 # all suites, offscreen only
 TEST_INPUT=tests/tst_browser.qml tests/run.sh build offscreen
 QML_IMPORT_PATH=build qml examples/browser/main.qml
+meson test -C build servo-offscreen servo-wayland servo-inprocess  # -Dservo=enabled
+meson test -C build webkit-offscreen webkit-wayland                # -Dwebkit=enabled
 ```
 
 - Offscreen mode: `QT_QPA_PLATFORM=offscreen`, Chromium ozone `headless`.
@@ -220,6 +222,9 @@ signal kills the process the default way.
   `subprojects/cef_binary_*` aside first to prove nothing depends on them.
   The plugin's RUNPATH is relative (`$ORIGIN/../../lib/cef-qml`) whenever
   `qml_dir` and `runtime_dir` are both inside the prefix (`meson.build`).
+- The `servo` job builds with `-Dservo=enabled` (cargo cache); the `webkit`
+  job runs in a `debian:sid` container against Debian's WPE WebKit and
+  runs only the `webkit-*` suites.
 - Keep the scratch dir short: Chromium puts its singleton socket in `TMPDIR`,
   and a `TMPDIR` too long for a Unix socket path aborts at startup
   ("Socket path too long").
