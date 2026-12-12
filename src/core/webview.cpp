@@ -1,5 +1,7 @@
 #include "webview.h"
 
+#include <QMetaObject>
+
 WebView::WebView(QQuickItem* parent) : QQuickItem(parent) {}
 
 WebView::~WebView() = default;
@@ -86,4 +88,19 @@ void WebView::updateReady(bool ready) {
     return;
   m_ready = ready;
   Q_EMIT readyChanged();
+}
+
+void WebView::reportFramePath(const QString& path) {
+  if (path == m_framePathReported)
+    return;
+  m_framePathReported = path;
+  QMetaObject::invokeMethod(
+      this,
+      [this, path] {
+        if (path == m_framePath)
+          return;
+        m_framePath = path;
+        Q_EMIT framePathChanged();
+      },
+      Qt::QueuedConnection);
 }

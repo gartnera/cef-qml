@@ -14,6 +14,13 @@ moc_files = qt6.compile_moc(
   dependencies: qt_dep,
 )
 
+# EGL headers enable CEF_QML_ACCELERATED_PAINT (src/dmabufimporter.cpp).
+egl_dep = dependency('egl', required: false)
+plugin_args = ['-DQT_NO_KEYWORDS']
+if egl_dep.found()
+  plugin_args += '-DCEFQML_HAVE_EGL'
+endif
+
 plugin = shared_module('cefqmlplugin',
   '../src/plugin.cpp',
   '../src/cefcontext.cpp',
@@ -27,9 +34,10 @@ plugin = shared_module('cefqmlplugin',
   '../src/bookmarkstore.cpp',
   '../src/contentsettings.cpp',
   '../src/sitesettings.cpp',
+  '../src/dmabufimporter.cpp',
   moc_files,
-  dependencies: [qt_dep, cef_dep, core_dep],
-  cpp_args: ['-DQT_NO_KEYWORDS'],
+  dependencies: [qt_dep, cef_dep, core_dep, egl_dep],
+  cpp_args: plugin_args,
   link_args: ['-ldl'],
   build_rpath: runtime_build_dir + ':' + core_build_dir,
   install_rpath: plugin_install_rpath,

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QImage>
+#include <QRegion>
 #include <QJSValue>
 #include <QPointer>
 #include <QQuickItem>
@@ -151,5 +152,5 @@ class ServoWebView : public WebView {
   qreal m_viewScale = 0;
 
   QImage m_frame;
-  bool m_frameDirty = false;
+  QRegion m_frameDamage;  // changed since the last upload
 };

@@ -23,6 +23,9 @@ Item {
 </script>
 </body></html>`)
 
+    // Scene graph API, to know which FrameNode path to expect.
+    readonly property int graphicsApi: GraphicsInfo.api
+
     readonly property string page2: "data:text/html,<title>page2</title><body style='margin:0;background:rgb(0,0,255)'>"
 
     CefWebView {
@@ -407,6 +410,28 @@ Item {
             view.forceActiveFocus()
             keyClick(Qt.Key_V, Qt.ControlModifier)
             tryCompare(evaluate(view, "new Promise(r => setTimeout(() => r(b.value), 100))"), 0, "from-qt")
+        }
+
+        // Frames after the first one upload only their dirty rows: a change to
+        // one box must show, and the rest of the frame must stay intact.
+        function test_24_partial_paint() {
+            view.loadHtml(`<title>boxes</title><body style="margin:0;background:rgb(0,0,255)">
+                <div id="a" style="position:absolute;left:0;top:0;width:100px;height:50px;background:rgb(255,0,0)"></div>
+                <div id="b" style="position:absolute;left:0;top:200px;width:100px;height:50px;background:rgb(0,255,0)"></div>`)
+            tryCompare(view, "title", "boxes", 10000)
+            tryVerify(() => Qt.colorEqual(colorAt(50, 225), "#00ff00"), 5000, "box b painted")
+            tryVerify(() => Qt.colorEqual(colorAt(50, 25), "#ff0000"), 5000, "box a painted")
+            const frames = view.frameCount
+            evaluate(view, "a.style.background = 'rgb(255,255,0)'; 1")
+            tryVerify(() => Qt.colorEqual(colorAt(50, 25), "#ffff00"), 5000, "box a repainted")
+            verify(view.frameCount > frames)
+            compare(colorAt(50, 225).toString(), Qt.color("#00ff00").toString(), "box b kept")
+            compare(colorAt(300, 120).toString(), Qt.color("#0000ff").toString(), "background kept")
+            // Then box b alone.
+            evaluate(view, "b.style.background = 'rgb(255,0,255)'; 1")
+            tryVerify(() => Qt.colorEqual(colorAt(50, 225), "#ff00ff"), 5000, "box b repainted")
+            compare(colorAt(50, 25).toString(), Qt.color("#ffff00").toString(), "box a kept")
+            compare(view.framePath, root.graphicsApi === GraphicsInfo.OpenGL ? "gl-texture" : "image")
         }
 
         function test_12_urlFromUserInput() {
