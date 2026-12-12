@@ -23,7 +23,7 @@ FocusScope {
     id: manager
 
     property var store: null
-    property CefWebView view: null
+    property WebView view: null
 
     // Ids of the store's scripts running in `view`'s current top document.
     readonly property var runningIds: _running

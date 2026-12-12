@@ -2,10 +2,10 @@ import QtQuick
 import CefQml
 
 // Back / forward / reload-stop, address field and a load progress line for
-// one CefWebView.
+// one WebView.
 Rectangle {
     id: bar
-    property CefWebView view
+    property WebView view
     property alias addressField: address
     property alias searchUrl: address.searchUrl
     // Optional KeyBindings: adds the keys to the buttons' tool tips.

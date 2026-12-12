@@ -53,7 +53,7 @@ ActionRegistry {
     property var siteSettingsManager: null
     property var devTools: null
 
-    readonly property CefWebView view: controller ? controller.currentView : null
+    readonly property WebView view: controller ? controller.currentView : null
     readonly property bool hasView: view !== null
 
     // tab.*

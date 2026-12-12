@@ -277,7 +277,7 @@ const ServoQmlViewCallbacks ServoWebView::s_callbacks = {
     &ServoWebView::onCrashed,
 };
 
-ServoWebView::ServoWebView(QQuickItem* parent) : QQuickItem(parent) {
+ServoWebView::ServoWebView(QQuickItem* parent) : WebView(parent) {
   setFlag(ItemHasContents);
   setFlag(ItemIsFocusScope);
   setAcceptedMouseButtons(Qt::AllButtons);
@@ -299,6 +299,7 @@ void ServoWebView::releaseServoView() {
     servo_qml_view_free(view);
   }
   m_released = true;
+  updateReady(false);
   if (auto* engine = ServoEngine::running())
     engine->spinSoon();  // drops the view
 }
@@ -333,7 +334,7 @@ void ServoWebView::itemChange(ItemChange change, const ItemChangeData& value) {
     case ItemVisibleHasChanged:
       if (m_view) {
         QtGlGuard guard;
-        servo_qml_view_set_visible(m_view, value.boolValue);
+        servo_qml_view_set_visible(m_view, value.boolValue && m_active);
       }
       break;
     default:
@@ -371,8 +372,12 @@ void ServoWebView::ensureView() {
     QtGlGuard guard;
     servo_qml_view_set_focused(m_view, true);
   }
+  if (!isVisible() || !m_active) {
+    QtGlGuard guard;
+    servo_qml_view_set_visible(m_view, false);
+  }
   engine->spinSoon();
-  Q_EMIT readyChanged();
+  updateReady(true);
 }
 
 void ServoWebView::syncSize() {
@@ -439,13 +444,19 @@ void ServoWebView::reload() {
   servo_qml_view_reload(m_view);
 }
 
-void ServoWebView::loadHtml(const QString& html) {
-  setUrl(QUrl(QStringLiteral("data:text/html;charset=utf-8,") +
-              QString::fromLatin1(html.toUtf8().toPercentEncoding())));
+QStringList ServoWebView::features() const {
+  return {};
 }
 
-void ServoWebView::runJavaScript(const QString& script) {
-  evaluateJavaScript(script);
+void ServoWebView::setActive(bool active) {
+  if (active == m_active)
+    return;
+  m_active = active;
+  if (m_view) {
+    QtGlGuard guard;
+    servo_qml_view_set_visible(m_view, active && isVisible());
+  }
+  Q_EMIT activeChanged();
 }
 
 namespace {
@@ -547,25 +558,16 @@ void ServoWebView::setLoadStatus(int status) {
   const double progress = status == SERVO_QML_LOAD_STARTED       ? 0.1
                           : status == SERVO_QML_LOAD_HEAD_PARSED ? 0.5
                                                                  : 1.0;
-  if (progress != m_loadProgress) {
-    m_loadProgress = progress;
-    Q_EMIT loadProgressChanged();
-  }
-  if (loading != m_loading) {
-    m_loading = loading;
-    Q_EMIT loadingChanged();
-  }
+  if (status == SERVO_QML_LOAD_STARTED)
+    Q_EMIT loadStarted(m_url);
+  updateLoadProgress(progress);
+  updateLoading(loading);
   if (status == SERVO_QML_LOAD_COMPLETE)
-    Q_EMIT loadFinished(m_url);
+    Q_EMIT loadFinished(m_url, 0);
 }
 
 void ServoWebView::onHistory(void* user, bool back, bool forward) {
-  ServoWebView* v = self(user);
-  if (back == v->m_canGoBack && forward == v->m_canGoForward)
-    return;
-  v->m_canGoBack = back;
-  v->m_canGoForward = forward;
-  Q_EMIT v->navigationStateChanged();
+  self(user)->updateNavigationState(back, forward);
 }
 
 void ServoWebView::onCursor(void* user, int cursor) {
@@ -573,15 +575,28 @@ void ServoWebView::onCursor(void* user, int cursor) {
 }
 
 void ServoWebView::onConsole(void* user, int level, const char* message) {
-  Q_EMIT self(user)->consoleMessage(level, QString::fromUtf8(message));
+  // Servo's levels (0 log, 1 debug, 2 info, 3 warn, 4 error, 5 trace) as
+  // WebView::ConsoleLevel.
+  static const int map[] = {Info, Debug, Info, Warning, Error, Debug};
+  const int l = level >= 0 && level <= 5 ? map[level] : Info;
+  Q_EMIT self(user)->consoleMessage(l, QString::fromUtf8(message), QString(), 0);
 }
 
 void ServoWebView::onNewWindow(void* user, const char* url) {
-  Q_EMIT self(user)->newWindowRequested(QUrl(QString::fromUtf8(url)));
+  ServoWebView* v = self(user);
+  const QUrl u(QString::fromUtf8(url));
+  static const QMetaMethod sig = QMetaMethod::fromSignal(&WebView::newWindowRequested);
+  if (v->isSignalConnected(sig))
+    Q_EMIT v->newWindowRequested(u, true, false);
+  else
+    v->setUrl(u);
 }
 
 void ServoWebView::onCrashed(void* user, const char* reason) {
-  Q_EMIT self(user)->crashed(QString::fromUtf8(reason));
+  ServoWebView* v = self(user);
+  const QString r = QString::fromUtf8(reason);
+  Q_EMIT v->renderProcessTerminated(0, r);
+  Q_EMIT v->crashed(r);
 }
 
 QSGNode* ServoWebView::updatePaintNode(QSGNode* old, UpdatePaintNodeData*) {

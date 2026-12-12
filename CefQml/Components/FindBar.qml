@@ -4,7 +4,7 @@ import CefQml
 // Find-in-page bar. Enter: next, Shift+Enter: previous, Escape: close.
 Rectangle {
     id: bar
-    property CefWebView view
+    property WebView view
     property alias text: input.text
     property int matchCount: 0
     property int activeMatch: 0

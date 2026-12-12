@@ -30,7 +30,7 @@ endif
 
 servo_moc = qt6.compile_moc(
   headers: ['../src/servo/servowebview.h', '../src/servo/servoplugin.h'],
-  include_directories: include_directories('../servo/include'),
+  include_directories: include_directories('../servo/include', '../src/core'),
   dependencies: qt_dep,
 )
 
@@ -39,10 +39,10 @@ servo_plugin = shared_module('servoqmlplugin',
   '../src/servo/servoplugin.cpp',
   servo_moc,
   include_directories: include_directories('../servo/include', '../src/servo'),
-  dependencies: qt_dep,
+  dependencies: [qt_dep, core_dep],
   link_with: servo_lib,
   cpp_args: ['-DQT_NO_KEYWORDS'],
-  build_rpath: '$ORIGIN',
+  build_rpath: '$ORIGIN:' + core_build_dir,
   install_rpath: plugin_install_rpath,
   install: true,
   install_dir: qml_dir / 'ServoQml',

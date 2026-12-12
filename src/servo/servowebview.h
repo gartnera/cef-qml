@@ -9,6 +9,7 @@
 #include <atomic>
 
 #include "servo_qml.h"
+#include "webview.h"
 
 class ServoWebView;
 
@@ -43,91 +44,49 @@ class ServoEngine : public QObject {
 };
 
 // A web view backed by Servo (https://servo.org), rendered off-screen into
-// the Qt Quick scene. The API is a subset of CefWebView's, with the same
-// names, so simple QML works with either engine.
-class ServoWebView : public QQuickItem {
+// the Qt Quick scene. A WebView: QML typed against WebView (the browser
+// frame in CefQml.Components) works with it as with CefWebView. Optional
+// WebView features it does not have yet (find, edit commands, history list,
+// security, decision requests, ...) are no-ops; `features` lists what it
+// has.
+class ServoWebView : public WebView {
   Q_OBJECT
-  Q_PROPERTY(QUrl url READ url WRITE setUrl NOTIFY urlChanged)
-  Q_PROPERTY(QString title READ title NOTIFY titleChanged)
-  Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
-  // 0.1 when a load starts, 0.5 once <head> is parsed, 1 when complete.
-  Q_PROPERTY(double loadProgress READ loadProgress NOTIFY loadProgressChanged)
-  Q_PROPERTY(bool canGoBack READ canGoBack NOTIFY navigationStateChanged)
-  Q_PROPERTY(bool canGoForward READ canGoForward NOTIFY navigationStateChanged)
-  // Link under the pointer ("" when none).
-  Q_PROPERTY(QString hoveredUrl READ hoveredUrl NOTIFY hoveredUrlChanged)
-  Q_PROPERTY(double zoomFactor READ zoomFactor WRITE setZoomFactor NOTIFY zoomFactorChanged)
-  // True once Servo is running and the view exists (it needs a window and
-  // a non-empty size).
-  Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
-  // Frames received from Servo so far.
-  Q_PROPERTY(int frameCount READ frameCount NOTIFY frameSwapped)
-  // Engine name, for UI that shows which engine a view uses.
-  Q_PROPERTY(QString engine READ engine CONSTANT)
 
  public:
   explicit ServoWebView(QQuickItem* parent = nullptr);
   ~ServoWebView() override;
 
-  QUrl url() const { return m_url; }
-  void setUrl(const QUrl& url);
-  QString title() const { return m_title; }
-  bool loading() const { return m_loading; }
-  double loadProgress() const { return m_loadProgress; }
-  bool canGoBack() const { return m_canGoBack; }
-  bool canGoForward() const { return m_canGoForward; }
-  QString hoveredUrl() const { return m_hoveredUrl; }
-  double zoomFactor() const { return m_zoomFactor; }
-  void setZoomFactor(double zoom);
-  bool ready() const { return m_view != nullptr; }
-  int frameCount() const { return m_frameCount; }
-  QString engine() const { return QStringLiteral("servo"); }
+  QString engine() const override { return QStringLiteral("servo"); }
+  QStringList features() const override;
 
-  Q_INVOKABLE void goBack();
-  Q_INVOKABLE void goForward();
-  Q_INVOKABLE void reload();
-  // Loads `html` as a data: URL.
-  Q_INVOKABLE void loadHtml(const QString& html);
-  // Fire-and-forget JavaScript in the page.
-  Q_INVOKABLE void runJavaScript(const QString& script);
-  // Evaluates `script` and calls `callback(result, error)`. The result is
-  // converted to JSON-like values; DOM nodes become descriptive strings.
-  Q_INVOKABLE void evaluateJavaScript(const QString& script,
-                                      const QJSValue& callback = QJSValue());
+  void setUrl(const QUrl& url) override;
+  void setZoomFactor(double zoom) override;
+  void setActive(bool active) override;
 
-  // Real input events, as if the user did them; coordinates are in item
-  // space. Same signatures as CefWebView's.
-  Q_INVOKABLE void sendMouseClick(qreal x, qreal y, int button = Qt::LeftButton,
-                                  int modifiers = 0, int clickCount = 1);
-  Q_INVOKABLE void sendMouseMove(qreal x, qreal y, int modifiers = 0);
-  // Wheel deltas as QWheelEvent::angleDelta (120 per notch), or pixels
-  // when `pixels` is true.
-  Q_INVOKABLE void sendMouseWheel(qreal x, qreal y, int deltaX, int deltaY,
-                                  int modifiers = 0, bool pixels = false);
-  // Presses and releases `key` (a Qt.Key). `text` defaults to the key's
-  // character for printable keys.
-  Q_INVOKABLE void sendKey(int key, int modifiers = 0, const QString& text = QString());
+  void goBack() override;
+  void goForward() override;
+  void reload() override;
+  // The result is converted to JSON-like values; DOM nodes become
+  // descriptive strings.
+  void evaluateJavaScript(const QString& script, const QJSValue& callback = QJSValue()) override;
+  void sendMouseClick(qreal x, qreal y, int button = Qt::LeftButton, int modifiers = 0,
+                      int clickCount = 1) override;
+  void sendMouseMove(qreal x, qreal y, int modifiers = 0) override;
+  void sendMouseWheel(qreal x, qreal y, int deltaX, int deltaY, int modifiers = 0,
+                      bool pixels = false) override;
+  void sendKey(int key, int modifiers = 0, const QString& text = QString()) override;
 
   // Called by ServoEngine when Servo shuts down.
   void releaseServoView();
 
  Q_SIGNALS:
-  void urlChanged();
-  void titleChanged();
-  void loadingChanged();
-  void loadProgressChanged();
-  // The document and its subresources have loaded.
-  void loadFinished(const QUrl& url);
-  void navigationStateChanged();
-  void hoveredUrlChanged();
-  void zoomFactorChanged();
-  void readyChanged();
-  void frameSwapped();
-  // `level`: 0 log, 1 debug, 2 info, 3 warn, 4 error, 5 trace.
-  void consoleMessage(int level, const QString& message);
-  // The page asked for a new window (target=_blank, window.open); Servo was
-  // told no. Load `url` here or in another view.
-  void newWindowRequested(const QUrl& url);
+  // WebView's signals, as Servo emits them: loadProgress is 0.1 when a load
+  // starts, 0.5 once <head> is parsed and 1 when complete; loadFinished's
+  // httpStatusCode is 0 (Servo does not report it); consoleMessage has no
+  // source or line; newWindowRequested reports target=_blank and
+  // window.open (Servo is told no; if nothing is connected the URL opens
+  // here); renderProcessTerminated (status 0) when Servo reports a crash.
+  // Same as renderProcessTerminated, with Servo's message.
   void crashed(const QString& reason);
 
  protected:
@@ -181,15 +140,6 @@ class ServoWebView : public QQuickItem {
   // report its title and load status; they are ignored until Servo reports
   // another URL.
   bool m_skipBlank = false;
-  QUrl m_url;
-  QString m_title;
-  bool m_loading = false;
-  double m_loadProgress = 0;
-  bool m_canGoBack = false;
-  bool m_canGoForward = false;
-  QString m_hoveredUrl;
-  double m_zoomFactor = 1.0;
-  int m_frameCount = 0;
   QSize m_viewSize;  // device pixels last given to Servo
   qreal m_viewScale = 0;
 

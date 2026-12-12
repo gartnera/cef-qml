@@ -1,10 +1,10 @@
 import QtQuick
 import CefQml
 
-// Bottom-left bubble showing the hovered link of a CefWebView.
+// Bottom-left bubble showing the hovered link of a WebView.
 Rectangle {
     id: bubble
-    property CefWebView view
+    property WebView view
     readonly property string text: view ? view.hoveredUrl : ""
 
     anchors.left: parent ? parent.left : undefined

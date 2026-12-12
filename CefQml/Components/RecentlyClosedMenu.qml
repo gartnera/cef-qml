@@ -20,7 +20,7 @@ PopupMenu {
     property bool showReopenAllEntry: true
 
     // A tab was reopened from the menu.
-    signal reopened(CefWebView view)
+    signal reopened(WebView view)
 
     menuWidth: 320
     entries: _entries(controller ? controller.closedTabs : [])

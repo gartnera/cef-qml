@@ -42,7 +42,7 @@ import "PageTools.js" as PageTools
 FocusScope {
     id: hints
 
-    property CefWebView view: null
+    property WebView view: null
     // Label characters; labels are as short as the number of hints allows.
     property string alphabet: "sadfjklewcmpgh"
     // Typed text that does not complete a label filters the hints.
@@ -203,7 +203,7 @@ FocusScope {
     property bool _busy: false
     property var _mode: ""
     property var _options: ({})
-    property CefWebView _view: null
+    property WebView _view: null
     property var _hints: []
     property var _labels: []
     property var _matches: []

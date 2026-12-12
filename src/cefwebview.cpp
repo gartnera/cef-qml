@@ -347,7 +347,7 @@ bool isProtocolToken(const QString& s) {
 
 }  // namespace
 
-CefWebView::CefWebView(QQuickItem* parent) : QQuickItem(parent) {
+CefWebView::CefWebView(QQuickItem* parent) : WebView(parent) {
   setFlag(ItemHasContents, true);
   setFlag(ItemIsFocusScope, true);
   setActiveFocusOnTab(true);
@@ -1554,18 +1554,15 @@ void CefWebView::cefAddressChange(const QUrl& url) {
   Q_EMIT urlChanged();
 }
 
-void CefWebView::setTitle(const QString& title) {
-  if (title == m_title)
-    return;
-  m_title = title;
-  Q_EMIT titleChanged();
-}
-
-void CefWebView::setIcon(const QUrl& icon) {
-  if (icon == m_icon)
-    return;
-  m_icon = icon;
-  Q_EMIT iconChanged();
+QStringList CefWebView::features() const {
+  return {QStringLiteral("find"),        QStringLiteral("edit"),
+          QStringLiteral("history"),     QStringLiteral("stop"),
+          QStringLiteral("audio"),       QStringLiteral("discard"),
+          QStringLiteral("security"),    QStringLiteral("editableFocus"),
+          QStringLiteral("contextMenu"), QStringLiteral("icon"),
+          QStringLiteral("tooltip"),     QStringLiteral("fullscreen"),
+          QStringLiteral("devtools"),    QStringLiteral("userScripts"),
+          QStringLiteral("requests"),    QStringLiteral("cdp")};
 }
 
 void CefWebView::cefTitleChange(const QString& title) {

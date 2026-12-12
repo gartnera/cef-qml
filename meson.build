@@ -49,6 +49,23 @@ else
 endif
 
 subdir('runtime')
+
+# libcefqmlcore.so: the engine-neutral WebView base class (src/core/), shared
+# by every engine's QML plugin so the process has one WebView meta-object.
+# Installed next to libcef.so, where the plugins' RPATH already points.
+core_moc = qt6.compile_moc(headers: 'src/core/webview.h', dependencies: qt_dep)
+core_lib = shared_library('cefqmlcore',
+  'src/core/webview.cpp',
+  core_moc,
+  dependencies: qt_dep,
+  cpp_args: ['-DCEFQML_CORE_LIBRARY', '-DQT_NO_KEYWORDS'],
+  gnu_symbol_visibility: 'hidden',
+  install: true,
+  install_dir: runtime_dir,
+)
+core_dep = declare_dependency(link_with: core_lib,
+  include_directories: include_directories('src/core'))
+core_build_dir = meson.current_build_dir()
 subdir('CefQml')
 if get_option('servo').enabled()
   subdir('ServoQml')

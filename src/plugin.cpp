@@ -120,6 +120,9 @@ QString CefGlobal::environment(const QString& name) const {
 }
 
 void CefQmlPlugin::registerTypes(const char* uri) {
+  qmlRegisterUncreatableType<WebView>(
+      uri, 1, 0, "WebView",
+      QStringLiteral("WebView is the base type of CefWebView and ServoWebView"));
   qmlRegisterType<CefWebView>(uri, 1, 0, "CefWebView");
   qmlRegisterType<HotReload>(uri, 1, 0, "HotReload");
   qmlRegisterType<JsonStore>(uri, 1, 0, "JsonStore");

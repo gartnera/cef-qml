@@ -18,7 +18,7 @@ FocusScope {
     id: browser
 
     property alias tabs: webTabs
-    readonly property CefWebView currentView: webTabs.currentView
+    readonly property WebView currentView: webTabs.currentView
     readonly property string title: currentView ? (currentView.title || "New Tab") : ""
     property string searchUrl: "https://duckduckgo.com/?q=%s"
     property url homeUrl: newTabUrl

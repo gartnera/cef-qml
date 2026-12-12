@@ -30,7 +30,7 @@ Rectangle {
                 id: tab
                 required property var modelData
                 required property int index
-                readonly property CefWebView view: modelData
+                readonly property WebView view: modelData
                 readonly property bool current: index === strip.tabs.currentIndex
 
                 width: strip.tabWidth
