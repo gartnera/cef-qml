@@ -1,5 +1,6 @@
 #include "webview.h"
 
+#include <QJSEngine>
 #include <QMetaObject>
 
 WebView::WebView(QQuickItem* parent) : QQuickItem(parent) {}
@@ -103,4 +104,35 @@ void WebView::reportFramePath(const QString& path) {
         Q_EMIT framePathChanged();
       },
       Qt::QueuedConnection);
+}
+
+QJSValue WebView::toJSValue(QJSEngine* engine, const QVariant& value) {
+  if (!value.isValid())
+    return QJSValue(QJSValue::UndefinedValue);
+  switch (value.typeId()) {
+    case QMetaType::QVariantMap: {
+      const QVariantMap map = value.toMap();
+      QJSValue obj = engine->newObject();
+      for (auto it = map.cbegin(); it != map.cend(); ++it)
+        obj.setProperty(it.key(), toJSValue(engine, it.value()));
+      return obj;
+    }
+    case QMetaType::QVariantHash: {
+      const QVariantHash hash = value.toHash();
+      QJSValue obj = engine->newObject();
+      for (auto it = hash.cbegin(); it != hash.cend(); ++it)
+        obj.setProperty(it.key(), toJSValue(engine, it.value()));
+      return obj;
+    }
+    case QMetaType::QVariantList:
+    case QMetaType::QStringList: {
+      const QVariantList list = value.toList();
+      QJSValue arr = engine->newArray(uint(list.size()));
+      for (qsizetype i = 0; i < list.size(); ++i)
+        arr.setProperty(quint32(i), toJSValue(engine, list.at(i)));
+      return arr;
+    }
+    default:
+      return engine->toScriptValue(value);
+  }
 }

@@ -121,7 +121,9 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         visible: bar.view !== null && bar.view.engine !== bar.defaultEngine
         width: visible ? implicitWidth : 0
-        text: bar.view ? bar.view.engine.charAt(0).toUpperCase() + bar.view.engine.slice(1) : ""
+        readonly property var names: ({ chromium: "Chromium", servo: "Servo", webkit: "WebKit" })
+        text: !bar.view ? ""
+              : names[bar.view.engine] || bar.view.engine.charAt(0).toUpperCase() + bar.view.engine.slice(1)
         textColor: Style.accent
         toolTip: bar._tip("Reopen in " + (bar.defaultEngine.charAt(0).toUpperCase()
                                           + bar.defaultEngine.slice(1)),

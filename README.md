@@ -1920,6 +1920,34 @@ Browser {
   requests (Servo answers them itself). Link hints, `focusInput` and
   `scrollPage` run their page script through `evaluateJavaScript`.
 
+## WebKit (experimental)
+
+`WebKitQml` is an optional third engine: `WebKitWebView`, a
+[`WebView`](#webview-the-engine-neutral-base-type) backed by
+[WPE WebKit](https://wpewebkit.org) (2.50 or newer) through its WPEPlatform
+API. WebKit renders on the CPU into shared-memory buffers; only the damaged
+rectangles are copied and uploaded ([Frame path](#frame-path)). Pages run in
+WebKit's own web processes, so a page crash reports
+`renderProcessTerminated` and `reload()` recovers.
+
+```sh
+meson setup build -Dwebkit=enabled      # needs wpe-webkit-2.0 and wpe-platform-2.0
+meson compile -C build
+meson test -C build webkit-offscreen webkit-wayland
+```
+
+```qml
+import WebKitQml
+
+WebKitWebView { anchors.fill: parent; url: "https://wpewebkit.org"; focus: true }
+```
+
+With the module installed, `WebTabs` and `Browser` open WebKit tabs like
+Servo ones (`engine: "webkit"`, the `engine.webkit` action). It implements
+find, edit commands, history, stop, audio muting, discard, TLS state,
+editable focus, context menus and fullscreen; `WEBKIT_QML_PROFILE_DIR` sets
+its profile directory (default: WebKit's default network session).
+
 ## Environment variables
 
 | Variable | Effect |
@@ -1940,6 +1968,7 @@ Browser {
 | `SERVO_QML_IN_PROCESS` | `1`: run Servo in the application's process instead of `servo-qml-host`. |
 | `SERVO_QML_HOST` | Path of `servo-qml-host` (default: next to the plugin, or in the runtime directory). |
 | `SERVO_QML_ALLOW_TEST_CRASH` | `1`: let `ServoWebView.crashEngineForTesting()` abort the Servo process (tests). |
+| `WEBKIT_QML_PROFILE_DIR` | `WebKitWebView` profile directory (`data/` and `cache/` inside). Default: WebKit's default session (`$XDG_DATA_HOME/<program name>`). |
 | `RUST_LOG` | Servo's log filter, e.g. `warn` (default: errors only). Servo also uses `http_proxy`, `https_proxy` and `no_proxy`. |
 
 Qt logging: the plugin logs under the category `cefqml`

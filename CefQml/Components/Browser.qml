@@ -18,8 +18,8 @@ FocusScope {
     id: browser
 
     property alias tabs: webTabs
-    // The web engine of new tabs ("chromium", "servo" with ServoQml
-    // installed), and per-URL choices: (url) => engine name or "" (see
+    // The web engine of new tabs ("chromium", "servo" or "webkit" with
+    // ServoQml / WebKitQml installed), and per-URL choices: (url) => engine name or "" (see
     // WebTabs). The "engine.*" actions move a tab to another engine.
     property alias defaultEngine: webTabs.defaultEngine
     property alias engineFor: webTabs.engineFor

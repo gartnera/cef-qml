@@ -1327,7 +1327,7 @@ void CefWebView::callJs(const QJSValue& callback, const QVariant& result,
     return;
   const QJSValue undefined(QJSValue::UndefinedValue);
   QJSValue fn = callback;
-  const QJSValue ret = fn.call({result.isValid() ? engine->toScriptValue(result) : undefined,
+  const QJSValue ret = fn.call({toJSValue(engine, result),
                                error.isEmpty() ? undefined : QJSValue(error)});
   if (ret.isError())
     qCWarning(lcCef) << "callback threw:" << ret.toString();

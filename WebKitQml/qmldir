@@ -1,0 +1,3 @@
+module WebKitQml
+plugin webkitqmlplugin
+classname WebKitQmlPlugin

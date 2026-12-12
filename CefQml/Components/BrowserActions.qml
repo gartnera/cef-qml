@@ -71,9 +71,9 @@ ActionRegistry {
     // engine.*: which web engine a tab uses (WebTabs.availableEngines).
     BrowserAction {
         name: "engine.set"; text: "Reopen tab in engine"
-        description: "Reopen the current tab (args: { engine, index }) in another web engine (\"chromium\", \"servo\"), keeping its URL; back/forward history and page state are lost."
+        description: "Reopen the current tab (args: { engine, index }) in another web engine (\"chromium\", \"servo\", \"webkit\"), keeping its URL; back/forward history and page state are lost."
         enabled: acts.hasView
-        // Needs an engine: the palette lists engine.chromium / engine.servo.
+        // Needs an engine: the palette lists engine.chromium / engine.servo / engine.webkit.
         showInPalette: false
         onTriggered: args => acts.controller.tabs.setEngine(args.index, args.engine)
     }
@@ -88,6 +88,13 @@ ActionRegistry {
         enabled: acts.hasView && acts.view.engine !== "servo" && acts.controller.tabs !== null
                  && acts.controller.tabs.availableEngines.indexOf("servo") >= 0
         onTriggered: acts.controller.tabs.setEngine(-1, "servo")
+    }
+    BrowserAction {
+        name: "engine.webkit"; text: "Reopen tab in WebKit"
+        description: "Reopen the current tab in WebKit (needs the WebKitQml module, -Dwebkit=enabled)."
+        enabled: acts.hasView && acts.view.engine !== "webkit" && acts.controller.tabs !== null
+                 && acts.controller.tabs.availableEngines.indexOf("webkit") >= 0
+        onTriggered: acts.controller.tabs.setEngine(-1, "webkit")
     }
     BrowserAction {
         name: "tab.close"; text: "Close tab"

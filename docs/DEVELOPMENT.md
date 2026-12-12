@@ -6,7 +6,7 @@ Notes for contributors (human or agent). Read this before changing anything.
 
 - `src/` — the C++ plugin (`CefQml` module) and `cef-qml-helper` subprocess.
   - `core/webview.*` — `WebView`, the engine-neutral base of `CefWebView`
-    and `ServoWebView`: shared state (url, title, loading, ...) with
+    `ServoWebView` and `WebKitWebView`: shared state (url, title, loading, ...) with
     protected setters, signals, and virtual invokables whose defaults are
     no-ops. Built as `libcefqmlcore.so` (next to `libcef.so`) and linked by
     every engine plugin, so there is one `WebView` meta-object per process.
@@ -108,9 +108,30 @@ Notes for contributors (human or agent). Read this before changing anything.
     into Servo runs inside `QtGlGuard` (Servo makes its EGL context current
     there). A load sent before Servo reported a view's first URL is dropped
     by Servo, so `ServoWebView` holds it until then.
+- WebKit (`-Dwebkit=enabled`, off by default; needs `wpe-webkit-2.0` and
+  `wpe-platform-2.0` >= 2.50; see "WebKit (experimental)" in README.md):
+  - `src/webkit/wpeplatform.*` — a WPEPlatform implementation (GObject
+    `WPEDisplay`/`WPEToplevel`/`WPEView` subclasses). The display has no
+    DRM device or EGL display, so WebKit renders on the CPU (Skia) into
+    shared-memory buffers; `render_buffer` hands them to the item.
+  - `src/webkit/wpewebview.*` — `WpeWebView` (QML `WebKitWebView`): copies
+    the damaged rects of each buffer into a QImage shown with `FrameNode`,
+    reports the buffer rendered/released on `frameSwapped` (100 ms
+    fallback), translates Qt input into `WPEEvent`s, maps WebKitWebView
+    signals to `WebView`'s. Console messages and `editableFocused` come
+    from a page-world user script through the `cefqml` script message
+    handler. `webkitplugin.*` registers it.
+  - `WebKitQml/` — the module's `qmldir` and `meson.build`; suite
+    `webkit/tests/` (meson tests `webkit-offscreen`, `webkit-wayland`).
+  - Gotchas: WebKit runs on the GLib main loop, which Qt's Linux event
+    dispatcher runs (with `QT_NO_GLIB=1` the plugin pumps it from a
+    timer). Its API is GObject: disconnect handlers by data before
+    dropping the view. Keysyms come from `nativeVirtualKey()` or a table;
+    keycodes (WebKit derives DOM `code` from them) from the XKB keymap.
 - `.github/` — CI and release workflows; `apt-packages.txt` is the Ubuntu
   24.04 dependency list both use (`apt-packages-servo.txt` adds what the
-  `servo` CI job needs to build Servo).
+  `servo` CI job needs to build Servo). The `webkit` job runs in a
+  `debian:sid` container (Ubuntu has no WPE WebKit 2.x package).
 
 ## Build and test
 

@@ -72,6 +72,9 @@ subdir('CefQml')
 if get_option('servo').enabled()
   subdir('ServoQml')
 endif
+if get_option('webkit').enabled()
+  subdir('WebKitQml')
+endif
 
 if get_option('examples')
   install_subdir('examples', install_dir: get_option('datadir') / 'cef-qml')
@@ -120,4 +123,15 @@ if get_option('servo').enabled()
           'SERVO_QML_IN_PROCESS=1'],
     depends: [servo_plugin, servo_qmldir, servo_lib],
     timeout: 300, is_parallel: false)
+endif
+
+# WebKitWebView suite (webkit/tests), on both platforms.
+if get_option('webkit').enabled()
+  foreach mode : ['offscreen', 'wayland']
+    test('webkit-' + mode, run_tests,
+      args: [meson.project_build_root(), mode],
+      env: ['TEST_INPUT=' + meson.current_source_dir() / 'webkit' / 'tests'],
+      depends: [webkit_plugin, webkit_qmldir],
+      timeout: 300, is_parallel: false)
+  endforeach
 endif
