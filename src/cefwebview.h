@@ -4,6 +4,7 @@
 #include <QHash>
 #include <QImage>
 #include <QPointer>
+#include <QRegion>
 #include <QSet>
 #include <QJSValue>
 #include <QJsonValue>
@@ -215,7 +216,10 @@ class CefWebView : public WebView {
   void cefAfterCreated();
   void cefBeforeClose();
   QRect cefViewRect() const;
-  void cefPaint(bool popup, const void* buffer, int width, int height);
+  // `dirty`: the changed part of `buffer` (pixels), relative to the last
+  // frame of the same size.
+  void cefPaint(bool popup, const void* buffer, int width, int height,
+                const QRegion& dirty);
   void cefPopupShow(bool show);
   void cefPopupSize(const QRect& rect);
   void cefAddressChange(const QUrl& url);
@@ -293,8 +297,10 @@ class CefWebView : public WebView {
   bool m_popupVisible = false;
   QRect m_popupRect;          // clamped to the view, DIP
   QRect m_popupOriginalRect;  // as requested by Chromium, DIP
-  bool m_viewDirty = false;
-  bool m_popupDirty = false;
+  // Changed since updatePaintNode() last uploaded (an empty region: none).
+  QRegion m_viewDamage;
+  QRegion m_popupDamage;
+  bool m_viewOpaque = true;
   int m_clickCount = 1;
   QString m_lastFind;
 };

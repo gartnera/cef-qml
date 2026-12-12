@@ -484,10 +484,14 @@ void CefQmlClient::OnPopupSize(CefRefPtr<CefBrowser>, const CefRect& rect) {
 }
 
 void CefQmlClient::OnPaint(CefRefPtr<CefBrowser>, PaintElementType type,
-                           const RectList&, const void* buffer, int width,
-                           int height) {
-  if (m_view)
-    m_view->cefPaint(type == PET_POPUP, buffer, width, height);
+                           const RectList& dirtyRects, const void* buffer,
+                           int width, int height) {
+  if (!m_view)
+    return;
+  QRegion dirty;
+  for (const CefRect& r : dirtyRects)
+    dirty += qrect(r);
+  m_view->cefPaint(type == PET_POPUP, buffer, width, height, dirty);
 }
 
 bool CefQmlClient::StartDragging(CefRefPtr<CefBrowser>, CefRefPtr<CefDragData>,

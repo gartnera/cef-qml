@@ -6,11 +6,7 @@
 #include <QUrl>
 #include <QVariantMap>
 
-#if defined(CEFQML_CORE_LIBRARY)
-#define CEFQML_CORE_EXPORT Q_DECL_EXPORT
-#else
-#define CEFQML_CORE_EXPORT Q_DECL_IMPORT
-#endif
+#include "coreglobal.h"
 
 // The engine-neutral web view: what a browser frame (CefQml.Components)
 // needs from any engine. CefWebView (Chromium) and ServoWebView (Servo)
@@ -63,6 +59,11 @@ class CEFQML_CORE_EXPORT WebView : public QQuickItem {
   Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
   // Frames received so far.
   Q_PROPERTY(int frameCount READ frameCount NOTIFY frameSwapped)
+  // How frames reach the screen, for diagnostics: "image" (a new texture
+  // from a CPU image per frame), "gl-texture" (CPU frame, dirty rows
+  // uploaded into a persistent GL texture), "external" (a GPU buffer from
+  // the engine, no CPU copy); "" before the first frame is shown.
+  Q_PROPERTY(QString framePath READ framePath NOTIFY framePathChanged)
   // A discarded view has no engine view (no memory, no processes) but keeps
   // url, title, icon and zoomFactor; setting it back to false (or reload())
   // loads `url` again. Views without the "discard" feature stay false.
@@ -108,6 +109,7 @@ class CEFQML_CORE_EXPORT WebView : public QQuickItem {
   virtual void setActive(bool active);
   bool ready() const { return m_ready; }
   int frameCount() const { return m_frameCount; }
+  QString framePath() const { return m_framePath; }
   bool discarded() const { return m_discarded; }
   virtual void setDiscarded(bool discarded);
   bool editableFocused() const { return m_editableFocused; }
@@ -175,6 +177,7 @@ class CEFQML_CORE_EXPORT WebView : public QQuickItem {
   void activeChanged();
   void readyChanged();
   void frameSwapped();
+  void framePathChanged();
   void discardedChanged();
   void editableFocusedChanged();
   void securityChanged();
@@ -212,6 +215,9 @@ class CEFQML_CORE_EXPORT WebView : public QQuickItem {
   void updateNavigationState(bool canGoBack, bool canGoForward);
   void updateHoveredUrl(const QString& url);
   void updateReady(bool ready);
+  // From updatePaintNode() (render thread): records the node's path and
+  // notifies on the GUI thread.
+  void reportFramePath(const QString& path);
 
   QUrl m_url;
   QString m_title;
@@ -229,6 +235,8 @@ class CEFQML_CORE_EXPORT WebView : public QQuickItem {
   bool m_ready = false;
   bool m_discarded = false;
   int m_frameCount = 0;
+  QString m_framePath;
+  QString m_framePathReported;  // render thread side of m_framePath
   bool m_editableFocused = false;
   bool m_secure = false;
   QVariantMap m_certificate;

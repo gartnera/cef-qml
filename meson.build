@@ -50,12 +50,14 @@ endif
 
 subdir('runtime')
 
-# libcefqmlcore.so: the engine-neutral WebView base class (src/core/), shared
+# libcefqmlcore.so: the engine-neutral WebView base class and the FrameNode
+# that shows engine frames (src/core/), shared
 # by every engine's QML plugin so the process has one WebView meta-object.
 # Installed next to libcef.so, where the plugins' RPATH already points.
 core_moc = qt6.compile_moc(headers: 'src/core/webview.h', dependencies: qt_dep)
 core_lib = shared_library('cefqmlcore',
   'src/core/webview.cpp',
+  'src/core/framenode.cpp',
   core_moc,
   dependencies: qt_dep,
   cpp_args: ['-DCEFQML_CORE_LIBRARY', '-DQT_NO_KEYWORDS'],

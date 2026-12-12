@@ -20,6 +20,8 @@ Item {
 
     // The engine-neutral base type (also registered by ServoQml).
     property WebView base: view
+    // Scene graph API, to know which FrameNode path to expect.
+    readonly property int graphicsApi: GraphicsInfo.api
 
     TestCase {
         name: "ServoWebView"
@@ -176,6 +178,24 @@ Item {
             compare(js("window.innerHeight"), 400)
             view.anchors.fill = root
             tryVerify(() => js("window.innerWidth") === 800, 10000, "restored")
+        }
+
+        // Frames are diffed by row and only changed bands are uploaded: a
+        // change to one box must show, the rest of the frame must stay.
+        function test_11_partial_paint() {
+            const px = (x, y) => grabImage(view).pixel(x, y).toString()
+            load(`<title>boxes</title><body style="margin:0;background:rgb(0,0,255)">
+                <div id="a" style="position:absolute;left:0;top:0;width:100px;height:50px;background:rgb(255,0,0)"></div>
+                <div id="b" style="position:absolute;left:0;top:300px;width:100px;height:50px;background:rgb(0,255,0)"></div>`)
+            tryVerify(() => Qt.colorEqual(grabImage(view).pixel(50, 325), "#00ff00"), 10000, "box b painted")
+            js("document.getElementById('a').style.background = 'rgb(255,255,0)'")
+            tryVerify(() => Qt.colorEqual(grabImage(view).pixel(50, 25), "#ffff00"), 10000, "box a repainted")
+            compare(px(50, 325), Qt.color("#00ff00").toString(), "box b kept")
+            compare(px(400, 200), Qt.color("#0000ff").toString(), "background kept")
+            js("document.getElementById('b').style.background = 'rgb(255,0,255)'")
+            tryVerify(() => Qt.colorEqual(grabImage(view).pixel(50, 325), "#ff00ff"), 10000, "box b repainted")
+            compare(px(50, 25), Qt.color("#ffff00").toString(), "box a kept")
+            compare(view.framePath, root.graphicsApi === GraphicsInfo.OpenGL ? "gl-texture" : "image")
         }
     }
 }

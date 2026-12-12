@@ -2,6 +2,7 @@
 
 #include "cefclient.h"
 #include "cefcontext.h"
+#include "framenode.h"
 #include "keymap.h"
 
 #include <QClipboard>
@@ -19,9 +20,9 @@
 #include <QUuid>
 #include <QLoggingCategory>
 #include <QQuickWindow>
-#include <QSGSimpleTextureNode>
 #include <QSGTexture>
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <utility>
@@ -108,25 +109,10 @@ CefString cefstr(const QString& s) {
   return CefString(s.toStdU16String());
 }
 
-class TextureNode : public QSGSimpleTextureNode {
- public:
-  TextureNode() { setFiltering(QSGTexture::Linear); }
-  ~TextureNode() override { delete texture(); }
-
-  void setImage(QQuickWindow* window, const QImage& image, bool opaque) {
-    QQuickWindow::CreateTextureOptions opts;
-    if (opaque)
-      opts |= QQuickWindow::TextureIsOpaque;
-    QSGTexture* old = texture();
-    setTexture(window->createTextureFromImage(image, opts));
-    delete old;
-  }
-};
-
 class RootNode : public QSGNode {
  public:
-  TextureNode* view = nullptr;
-  TextureNode* popup = nullptr;
+  FrameNode* view = nullptr;
+  FrameNode* popup = nullptr;
 };
 
 QString qstr(const CefString& s) {
@@ -881,16 +867,32 @@ void CefWebView::itemChange(ItemChange change, const ItemChangeData& value) {
 
 // ---- rendering -------------------------------------------------------------
 
-void CefWebView::cefPaint(bool popup, const void* buffer, int width, int height) {
+void CefWebView::cefPaint(bool popup, const void* buffer, int width, int height,
+                          const QRegion& dirty) {
   QImage& img = popup ? m_popup : m_view;
+  QRegion& damage = popup ? m_popupDamage : m_viewDamage;
   // CEF delivers premultiplied BGRA, i.e. 0xAARRGGBB words on little endian.
-  if (img.width() != width || img.height() != height)
-    img = QImage(width, height, QImage::Format_ARGB32_Premultiplied);
-  std::memcpy(img.bits(), buffer, size_t(width) * size_t(height) * 4);
-  if (popup) {
-    m_popupDirty = true;
+  const qsizetype stride = qsizetype(width) * 4;
+  const auto* src = static_cast<const uchar*>(buffer);
+  if (img.width() != width || img.height() != height || popup) {
+    if (img.width() != width || img.height() != height)
+      img = QImage(width, height, QImage::Format_ARGB32_Premultiplied);
+    std::memcpy(img.bits(), src, size_t(stride) * size_t(height));
+    damage = QRect(0, 0, width, height);
   } else {
-    m_viewDirty = true;
+    // The rest of `buffer` equals the previous frame: copy the changed rows
+    // only (whole rows: one memcpy per band).
+    uchar* dst = img.bits();
+    for (const QRect& r : dirty) {
+      const int top = std::max(0, r.top());
+      const int bottom = std::min(height, r.top() + r.height());
+      if (top < bottom)
+        std::memcpy(dst + top * stride, src + top * stride,
+                    size_t(stride) * size_t(bottom - top));
+    }
+    damage += dirty;
+  }
+  if (!popup) {
     m_frameCount++;
     Q_EMIT frameSwapped();
   }
@@ -902,7 +904,7 @@ void CefWebView::cefPopupShow(bool show) {
   if (!show) {
     m_popup = QImage();
     m_popupRect = m_popupOriginalRect = QRect();
-    m_popupDirty = true;
+    m_popupDamage = QRegion();
     update();
   }
 }
@@ -937,26 +939,28 @@ QSGNode* CefWebView::updatePaintNode(QSGNode* old, UpdatePaintNodeData*) {
   const bool opaque = m_backgroundColor.alpha() == 255;
 
   if (!root->view) {
-    root->view = new TextureNode;
+    root->view = new FrameNode;
     root->appendChildNode(root->view);
-    m_viewDirty = true;
+    m_viewDamage = QRect(QPoint(), m_view.size());
   }
-  if (m_viewDirty) {
-    root->view->setImage(window(), m_view, opaque);
-    m_viewDirty = false;
+  if (!m_viewDamage.isEmpty() || opaque != m_viewOpaque) {
+    root->view->setImage(window(), m_view, m_viewDamage, opaque);
+    m_viewDamage = QRegion();
+    m_viewOpaque = opaque;
   }
   root->view->setRect(0, 0, m_view.width() / dpr, m_view.height() / dpr);
+  reportFramePath(FrameNode::pathName(root->view->path()));
 
   const bool showPopup = m_popupVisible && !m_popup.isNull() && !m_popupRect.isEmpty();
   if (showPopup) {
     if (!root->popup) {
-      root->popup = new TextureNode;
+      root->popup = new FrameNode;
       root->appendChildNode(root->popup);
-      m_popupDirty = true;
+      m_popupDamage = QRect(QPoint(), m_popup.size());
     }
-    if (m_popupDirty) {
-      root->popup->setImage(window(), m_popup, opaque);
-      m_popupDirty = false;
+    if (!m_popupDamage.isEmpty()) {
+      root->popup->setImage(window(), m_popup, m_popupDamage, opaque);
+      m_popupDamage = QRegion();
     }
     root->popup->setRect(m_popupRect);
   } else if (root->popup) {

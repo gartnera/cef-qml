@@ -9,10 +9,12 @@
 #include <QOpenGLContext>
 #include <QQmlEngine>
 #include <QQuickWindow>
-#include <QSGSimpleTextureNode>
 #include <QSurface>
 
+#include <cstring>
 #include <utility>
+
+#include "framenode.h"
 
 namespace {
 
@@ -533,8 +535,31 @@ void ServoWebView::evaluateJavaScript(const QString& script, const QJSValue& cal
 
 void ServoWebView::onFrame(void* user, const uint8_t* rgba, uint32_t w, uint32_t h) {
   ServoWebView* v = self(user);
-  v->m_frame = QImage(rgba, int(w), int(h), int(w) * 4, QImage::Format_RGBA8888).copy();
-  v->m_frameDirty = true;
+  const int width = int(w);
+  const int height = int(h);
+  const qsizetype stride = qsizetype(width) * 4;
+  QImage& frame = v->m_frame;
+  if (frame.width() != width || frame.height() != height) {
+    frame = QImage(rgba, width, height, stride, QImage::Format_RGBA8888).copy();
+    v->m_frameDamage = QRect(0, 0, width, height);
+  } else {
+    // Servo hands over whole frames without damage: compare rows, keep the
+    // unchanged ones, and upload only the bands that differ.
+    uchar* dst = frame.bits();
+    int bandTop = -1;
+    for (int y = 0; y <= height; ++y) {
+      const bool changed =
+          y < height && std::memcmp(dst + y * stride, rgba + y * stride, size_t(stride)) != 0;
+      if (changed && bandTop < 0) {
+        bandTop = y;
+      } else if (!changed && bandTop >= 0) {
+        std::memcpy(dst + bandTop * stride, rgba + bandTop * stride,
+                    size_t(stride) * size_t(y - bandTop));
+        v->m_frameDamage += QRect(0, bandTop, width, y - bandTop);
+        bandTop = -1;
+      }
+    }
+  }
   v->m_frameCount++;
   v->update();
   Q_EMIT v->frameSwapped();
@@ -658,22 +683,20 @@ void ServoWebView::onCrashed(void* user, const char* reason) {
 }
 
 QSGNode* ServoWebView::updatePaintNode(QSGNode* old, UpdatePaintNodeData*) {
-  auto* node = static_cast<QSGSimpleTextureNode*>(old);
+  auto* node = static_cast<FrameNode*>(old);
   if (m_frame.isNull()) {
     delete node;
     return nullptr;
   }
   if (!node) {
-    node = new QSGSimpleTextureNode;
-    node->setOwnsTexture(true);
-    node->setFiltering(QSGTexture::Linear);
-    m_frameDirty = true;
+    node = new FrameNode;
+    m_frameDamage = QRect(QPoint(), m_frame.size());
   }
-  if (m_frameDirty) {
-    node->setTexture(
-        window()->createTextureFromImage(m_frame, QQuickWindow::TextureIsOpaque));
-    m_frameDirty = false;
+  if (!m_frameDamage.isEmpty()) {
+    node->setImage(window(), m_frame, m_frameDamage, true);
+    m_frameDamage = QRegion();
   }
+  reportFramePath(FrameNode::pathName(node->path()));
   // The frame keeps its device-pixel size while a resize is in flight.
   const qreal scale = m_viewScale > 0 ? m_viewScale : dpr();
   node->setRect(0, 0, m_frame.width() / scale, m_frame.height() / scale);
