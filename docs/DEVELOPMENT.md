@@ -205,9 +205,12 @@ signal kills the process the default way.
   compile, `meson test --print-errorlogs` on pushes and PRs to `main`; the
   CEF download (`subprojects/packagecache`) is cached by the hash of
   `subprojects/cef.wrap`; `meson-logs/` is uploaded on failure.
-- `.github/workflows/release.yml`: on a `v*` tag (must match the `meson.build`
-  version, optionally with a `-suffix`, which makes a prerelease) or a manual
-  run. Builds `cef-qml-<version>-linux-x86_64.tar.gz` and publishes it on tags.
+- `.github/workflows/flatpak.yml`: builds the Flatpak bundle
+  ([docs/flatpak.md](flatpak.md)) for pull requests that touch it and manual
+  runs; on a `v*` tag (must match the `meson.build` version, optionally with
+  a `-suffix`, which makes a prerelease) it publishes the GitHub release.
+- `.github/workflows/release.yml`: manual runs only. Builds
+  `cef-qml-<version>-linux-x86_64.tar.gz` as a workflow artifact.
   Its `wpewebkit` job builds WPE WebKit from source
   (`scripts/build-wpewebkit.sh`, 2-4 hours cold) and caches the installed
   prefix, keyed on the script, `scripts/wpewebkit/` and
