@@ -1,5 +1,5 @@
-# Flatpak of cef-qml: the cef-qml launcher with the CefQml and WebKitQml
-# modules on Qt from the KDE runtime. A browser frame is plain QML outside
+# Flatpak of cef-qml: the cef-qml launcher with the CefQml, ServoQml and
+# WebKitQml modules on Qt from the KDE runtime. A browser frame is plain QML outside
 # the Flatpak: ~/.var/app/io.github.gartnera.CefQml/config/cef-qml/main.qml
 # (`flatpak run io.github.gartnera.CefQml --init` copies the reference
 # browser there), else the bundled reference browser runs.
@@ -12,6 +12,9 @@ id: io.github.gartnera.CefQml
 runtime: org.kde.Platform
 runtime-version: '6.11'
 sdk: org.kde.Sdk
+# Rust for libservo_qml.so (KDE 6.11 is on freedesktop 25.08).
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
 command: cef-qml
 finish-args:
   - --share=ipc
@@ -63,8 +66,19 @@ modules:
     buildsystem: meson
     config-opts:
       - --buildtype=release
+      - -Dservo=enabled
       - -Dwebkit=enabled
       - --wrap-mode=nodownload
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+      env:
+        # Servo's crates come vendored (cargo-sources.json, with the cargo
+        # config that points crates.io at them).
+        CARGO_HOME: /run/build/cef-qml/cargo
+        CARGO_NET_OFFLINE: 'true'
+        # SpiderMonkey prebuilt by servo/mozjs for mozjs_sys (its build
+        # script would download it).
+        MOZJS_ARCHIVE: /run/build/cef-qml/mozjs/libmozjs-x86_64-unknown-linux-gnu.tar.gz
     sources:
       - type: dir
         path: ..
@@ -77,6 +91,7 @@ modules:
           - flatpak-repo
           - .flatpak-builder
           - servo/target
+          - cargo
           - subprojects/packagecache
           - subprojects/cef_binary_154.0.34+g14c5a08+chromium-154.0.8037.98_linux64_minimal
       # The CEF distribution subprojects/cef.wrap names, where meson looks
@@ -86,3 +101,10 @@ modules:
         sha256: e87e2c76304372dd28b899ceb6efa4b353f52700594ddc358a8237ec07ec6492
         dest: subprojects/packagecache
         dest-filename: cef_binary_154.0.34+g14c5a08+chromium-154.0.8037.98_linux64_minimal.tar.bz2
+      # servo/Cargo.lock's crates: scripts/flatpak-cargo-sources.py.
+      - cargo-sources.json
+      # The mozjs_sys version servo/Cargo.lock locks.
+      - type: file
+        url: https://github.com/servo/mozjs/releases/download/mozjs-sys-v153.3.0-1/libmozjs-x86_64-unknown-linux-gnu.tar.gz
+        sha256: e0e2537112bcbd803d91ccc6b18a88e2c9fd0f2cbd1bd760275a5d5d896fa68b
+        dest: mozjs

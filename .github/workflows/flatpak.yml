@@ -1,8 +1,9 @@
 name: Flatpak
 
-# Builds cef-qml.flatpak (flatpak/io.github.gartnera.CefQml.yml). Tags v*
-# attach it to the GitHub release next to the tarball; a manual run, or a
-# pull request that touches the Flatpak, uploads it as a workflow artifact.
+# Builds the Flatpak bundle (flatpak/io.github.gartnera.CefQml.yml). Tags v*
+# publish it as the GitHub release (the version must match meson.build; a
+# -suffix makes a prerelease); a manual run, or a pull request that touches
+# the Flatpak, uploads it as a workflow artifact.
 on:
   push:
     tags: ['v*']
@@ -11,6 +12,8 @@ on:
       - 'flatpak/**'
       - 'scripts/build-wpewebkit.sh'
       - 'scripts/wpewebkit/**'
+      - 'scripts/flatpak-cargo-sources.py'
+      - 'servo/Cargo.lock'
       - 'src/launcher/**'
       - '.github/workflows/flatpak.yml'
   workflow_dispatch:
@@ -33,9 +36,25 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
+      - name: Check the tag and cargo sources
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            version=${GITHUB_REF_NAME#v}
+            project=$(sed -n "s/^  version: '\(.*\)',$/\1/p" meson.build)
+            if [ "${version%%-*}" != "$project" ]; then
+              echo "::error::tag $GITHUB_REF_NAME does not match version $project in meson.build"
+              exit 1
+            fi
+          fi
+          # flatpak/cargo-sources.json must match servo/Cargo.lock.
+          python3 scripts/flatpak-cargo-sources.py
+          git config --global --add safe.directory "$PWD"
+          git diff --exit-code flatpak/cargo-sources.json ||
+            { echo "::error::rerun scripts/flatpak-cargo-sources.py"; exit 1; }
+
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
-          bundle: cef-qml.flatpak
+          bundle: ${{ github.ref_type == 'tag' && format('cef-qml-{0}-x86_64.flatpak', github.ref_name) || 'cef-qml-x86_64.flatpak' }}
           manifest-path: flatpak/io.github.gartnera.CefQml.yml
           # Keyed on the manifest by default; also on the WebKit build
           # script, so a cached WebKit is reused across cef-qml changes.
@@ -45,5 +64,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3.0.3
         with:
-          files: cef-qml.flatpak
+          files: cef-qml-*-x86_64.flatpak
           fail_on_unmatched_files: true
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}

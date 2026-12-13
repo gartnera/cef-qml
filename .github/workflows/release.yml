@@ -1,11 +1,9 @@
 name: Release
 
 # Builds the relocatable prebuilt tarball cef-qml-<version>-linux-x86_64.tar.gz
-# (see scripts/make-release.sh). Tags v* publish it as a GitHub release asset;
-# a manual run only uploads it as a workflow artifact.
+# (see scripts/make-release.sh) and uploads it as a workflow artifact. Manual
+# only: GitHub releases ship the Flatpak (flatpak.yml) for now.
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
 
 concurrency:
@@ -180,14 +178,3 @@ jobs:
           path: dist/
           compression-level: 0
           if-no-files-found: error
-
-      - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v3.0.3
-        with:
-          files: |
-            dist/cef-qml-*-linux-x86_64.tar.gz
-            dist/cef-qml-*-linux-x86_64.tar.gz.sha256
-          fail_on_unmatched_files: true
-          generate_release_notes: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
