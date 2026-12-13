@@ -30,6 +30,7 @@ endif
 wpe_platform_dep = dependency('wpe-platform-2.0', version: '>= 2.50')
 
 webkit_moc = qt6.compile_moc(
+  extra_args: moc_args,
   headers: ['../src/webkit/wpewebview.h', '../src/webkit/webkitplugin.h'],
   include_directories: include_directories('../src/core'),
   dependencies: qt_dep,

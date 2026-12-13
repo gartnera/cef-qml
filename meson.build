@@ -11,6 +11,11 @@ project('cef-qml', 'cpp',
 
 qt6 = import('qt6')
 qt_dep = dependency('qt6', modules: ['Core', 'Gui', 'Qml', 'Quick'])
+# moc resolves #includes itself and only sees the -I flags meson passes it.
+# Where Qt's headers sit in a default include directory (/usr/include, as
+# in the KDE Flatpak SDK) pkg-config leaves that directory out, so moc would
+# not find <QtQml/...> and miss macros such as QQmlExtensionInterface_iid.
+moc_args = ['-I' + dependency('Qt6Core').get_variable(pkgconfig: 'includedir')]
 
 cef_proj = subproject('cef')
 cef_dep = cef_proj.get_variable('cef_dep')
@@ -54,7 +59,8 @@ subdir('runtime')
 # that shows engine frames (src/core/), shared
 # by every engine's QML plugin so the process has one WebView meta-object.
 # Installed next to libcef.so, where the plugins' RPATH already points.
-core_moc = qt6.compile_moc(headers: 'src/core/webview.h', dependencies: qt_dep)
+core_moc = qt6.compile_moc(headers: 'src/core/webview.h', dependencies: qt_dep,
+  extra_args: moc_args)
 core_lib = shared_library('cefqmlcore',
   'src/core/webview.cpp',
   'src/core/framenode.cpp',
