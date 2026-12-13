@@ -118,6 +118,11 @@ int main(int argc, char* argv[]) {
   }
 
   QGuiApplication app(argc, argv);
+  // In a Flatpak the window's app id must match the exported desktop
+  // file for the shell to give it the right name and icon.
+  const QByteArray flatpakId = qgetenv("FLATPAK_ID");
+  if (!flatpakId.isEmpty())
+    QGuiApplication::setDesktopFileName(QString::fromUtf8(flatpakId));
   if (file.isEmpty()) {
     const QString name = dev ? QStringLiteral("dev.qml") : QStringLiteral("main.qml");
     file = userFrameDir() + QLatin1Char('/') + name;

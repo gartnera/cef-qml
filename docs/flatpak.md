@@ -14,8 +14,9 @@ flatpak install --user cef-qml-v0.1.0-x86_64.flatpak   # from the releases page
 flatpak run io.github.gartnera.CefQml
 ```
 
-Installing the bundle also installs the KDE 6.11 runtime from Flathub if it
-is missing. Ubuntu does not ship Flatpak by default: `sudo apt install flatpak`.
+With the `flathub` remote added, installing the bundle also installs the KDE
+6.11 runtime from it if missing (checked in a clean container). The app
+then shows up in your desktop's launcher as "cef-qml". Ubuntu does not ship Flatpak by default: `sudo apt install flatpak`.
 
 ## The launcher
 

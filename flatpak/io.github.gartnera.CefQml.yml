@@ -77,6 +77,8 @@ modules:
       - -Dservo=enabled
       - -Dwebkit=enabled
       - --wrap-mode=nodownload
+    post-install:
+      - install -Dm644 flatpak/io.github.gartnera.CefQml.desktop -t /app/share/applications
     build-options:
       append-path: /usr/lib/sdk/rust-stable/bin
       env:
