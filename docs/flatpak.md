@@ -94,7 +94,10 @@ The manifest (`flatpak/io.github.gartnera.CefQml.yml`) builds:
 
 Servo's crates are listed in `flatpak/cargo-sources.json`, generated from
 `servo/Cargo.lock`; rerun `scripts/flatpak-cargo-sources.py` after changing
-the lock file (CI checks that they match). When `subprojects/cef.wrap` or
+the lock file (CI checks that they match). The list also holds the packages
+of the lock files the `mozjs_*` crates ship, which their build scripts
+resolve through cbindgen; the script downloads those few crates to read
+them, so it needs network access. When `subprojects/cef.wrap` or
 the `mozjs_sys` version changes, update the matching sources in the manifest.
 
 CI (`.github/workflows/flatpak.yml`) builds the bundle in Flathub's
