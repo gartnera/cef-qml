@@ -80,6 +80,19 @@ if get_option('examples')
   install_subdir('examples', install_dir: get_option('datadir') / 'cef-qml')
 endif
 
+# cef-qml: runs a QML frame with the modules above on the import path
+# (src/launcher/main.cpp); the Flatpak's command. Finds the modules and the
+# reference browser relative to itself.
+bindir = get_option('bindir')
+launcher = executable('cef-qml', 'src/launcher/main.cpp',
+  dependencies: qt_dep,
+  cpp_args: [
+    '-DCEFQML_LAUNCHER_QML_DIR="' + fs.relative_to(prefix / qml_dir, prefix / bindir) + '"',
+    '-DCEFQML_LAUNCHER_DATA_DIR="' + fs.relative_to(prefix / get_option('datadir') / 'cef-qml', prefix / bindir) + '"',
+  ],
+  install: get_option('launcher'),
+)
+
 run_tests = find_program('tests/run.sh')
 test('offscreen', run_tests,
   args: [meson.project_build_root(), 'offscreen'],
@@ -92,6 +105,13 @@ test('wayland', run_tests,
   env: ['TEST_INPUT=' + meson.current_source_dir() / 'tests' / 'tst_webview.qml'],
   depends: [plugin, qmldir_file, helper, stage_runtime],
   timeout: 300, is_parallel: false)
+
+# The launcher starts and its QML imports CefQml.
+test('launcher', launcher,
+  args: [meson.current_source_dir() / 'tests' / 'launcher' / 'quit.qml'],
+  env: ['QML_IMPORT_PATH=' + meson.project_build_root(), 'QT_QPA_PLATFORM=offscreen'],
+  depends: [plugin, qmldir_file, helper, stage_runtime],
+  timeout: 60, is_parallel: false)
 
 # Drives the reference browser from outside over the remote-debugging port
 # (CEF_QML_REMOTE_DEBUGGING_PORT) and checks it exits cleanly on SIGTERM.

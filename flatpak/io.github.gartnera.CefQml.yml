@@ -1,0 +1,88 @@
+# Flatpak of cef-qml: the cef-qml launcher with the CefQml and WebKitQml
+# modules on Qt from the KDE runtime. A browser frame is plain QML outside
+# the Flatpak: ~/.var/app/io.github.gartnera.CefQml/config/cef-qml/main.qml
+# (`flatpak run io.github.gartnera.CefQml --init` copies the reference
+# browser there), else the bundled reference browser runs.
+#
+# Build (from the repository root; WPE WebKit takes hours the first time):
+#   flatpak-builder --user --install-deps-from=flathub --force-clean \
+#     --repo=flatpak-repo flatpak-build flatpak/io.github.gartnera.CefQml.yml
+#   flatpak build-bundle flatpak-repo cef-qml.flatpak io.github.gartnera.CefQml
+id: io.github.gartnera.CefQml
+runtime: org.kde.Platform
+runtime-version: '6.11'
+sdk: org.kde.Sdk
+command: cef-qml
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --socket=pulseaudio
+  # Browser downloads.
+  - --filesystem=xdg-download
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /share/man
+  - '*.a'
+modules:
+  # Build-only: WebKit's code generators need Ruby, which the SDK lacks.
+  - name: ruby
+    config-opts:
+      - --disable-install-doc
+      - --disable-install-rdoc
+      - --without-gmp
+    cleanup:
+      - '*'
+    sources:
+      - type: archive
+        url: https://cache.ruby-lang.org/pub/ruby/3.4/ruby-3.4.9.tar.xz
+        sha256: 4231c54072601a171faed1699f105985e9971c94cd382b78feb4eb44eec2dd1a
+
+  # WPE WebKit, built by the same script (and options) as the release
+  # tarball's; its release tarball goes where the script looks for it.
+  - name: wpewebkit
+    buildsystem: simple
+    build-commands:
+      - JOBS=$FLATPAK_BUILDER_N_JOBS scripts/build-wpewebkit.sh /app work
+    sources:
+      - type: file
+        path: ../scripts/build-wpewebkit.sh
+        dest: scripts
+      - type: dir
+        path: ../scripts/wpewebkit
+        dest: scripts/wpewebkit
+      - type: file
+        url: https://wpewebkit.org/releases/wpewebkit-2.54.4.tar.xz
+        sha256: 1c26f099933666c14a87424907a67b0cb08263e8ea7c7065af644817c05051f7
+        dest: work
+
+  - name: cef-qml
+    buildsystem: meson
+    config-opts:
+      - --buildtype=release
+      - -Dwebkit=enabled
+      - --wrap-mode=nodownload
+    sources:
+      - type: dir
+        path: ..
+        skip:
+          - build
+          - build-release
+          - build-sid
+          - dist
+          - flatpak-build
+          - flatpak-repo
+          - .flatpak-builder
+          - servo/target
+          - subprojects/packagecache
+          - subprojects/cef_binary_154.0.34+g14c5a08+chromium-154.0.8037.98_linux64_minimal
+      # The CEF distribution subprojects/cef.wrap names, where meson looks
+      # for it without downloading (keep in step with the wrap).
+      - type: file
+        url: https://cef-builds.spotifycdn.com/cef_binary_154.0.34%2Bg14c5a08%2Bchromium-154.0.8037.98_linux64_minimal.tar.bz2
+        sha256: e87e2c76304372dd28b899ceb6efa4b353f52700594ddc358a8237ec07ec6492
+        dest: subprojects/packagecache
+        dest-filename: cef_binary_154.0.34+g14c5a08+chromium-154.0.8037.98_linux64_minimal.tar.bz2
