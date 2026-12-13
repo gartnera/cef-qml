@@ -12,7 +12,9 @@
 # needs; the plugin finds libcef.so through RUNPATH $ORIGIN/../../lib/cef-qml):
 #
 #   cef-qml/qml/CefQml/                 plugin, qmldir, Components/
+#   cef-qml/qml/WebKitQml/              WebKitWebView plugin (-Dwebkit_bundle)
 #   cef-qml/lib/cef-qml/                libcef.so, resources, locales/, helper
+#   cef-qml/lib/cef-qml/wpe/            WPE WebKit (lib/, libexec/), if built
 #   cef-qml/share/cef-qml/examples/     reference browser
 #   cef-qml/README.md, docs/ (reference), BUILDINFO, LICENSES/
 #
@@ -50,6 +52,35 @@ done
 runpath=$(readelf -d "$plugin" | sed -n 's/.*(RUNPATH).*\[\(.*\)\]/\1/p')
 [ "$runpath" = '$ORIGIN/../../lib/cef-qml' ] ||
   { echo "unexpected plugin RUNPATH '$runpath' (not relocatable)" >&2; exit 1; }
+
+# WebKitQml (-Dwebkit=enabled -Dwebkit_bundle=<prefix>): the plugin and the
+# WPE WebKit it was built against, in lib/cef-qml/wpe.
+webkit_plugin=$root/qml/WebKitQml/libwebkitqmlplugin.so
+if [ -e "$webkit_plugin" ]; then
+  wpe=$runtime/wpe
+  bundle=$(meson introspect "$builddir" --buildoptions |
+    python3 -c 'import json, sys; print(next(o["value"] for o in json.load(sys.stdin) if o["name"] == "webkit_bundle"))')
+  [ -n "$bundle" ] || { echo "WebKitQml without -Dwebkit_bundle: it would need the system WPE WebKit" >&2; exit 1; }
+  for f in "$root/qml/WebKitQml/qmldir" "$wpe/libexec/wpe-webkit-2.0/WPEWebProcess" \
+           "$wpe/libexec/wpe-webkit-2.0/WPENetworkProcess" \
+           "$wpe/lib/wpe-webkit-2.0/injected-bundle/libWPEInjectedBundle.so"; do
+    [ -e "$f" ] || { echo "missing $f" >&2; find "$wpe" -maxdepth 3 >&2; exit 1; }
+  done
+  runpath=$(readelf -d "$webkit_plugin" | sed -n 's/.*(RUNPATH).*\[\(.*\)\]/\1/p')
+  [ "$runpath" = '$ORIGIN/../../lib/cef-qml:$ORIGIN/../../lib/cef-qml/wpe/lib' ] ||
+    { echo "unexpected WebKitQml RUNPATH '$runpath' (not relocatable)" >&2; exit 1; }
+  # install_subdir copies symlinks as files: restore the bundle's library
+  # symlinks (libWPEWebKit-2.0.so.1 -> .so.1.x.y), or the library ships 3x.
+  (cd "$bundle/lib" && find . -maxdepth 1 -type l) | while read -r l; do
+    rm -f "$wpe/lib/$l"
+    ln -s "$(readlink "$bundle/lib/$l")" "$wpe/lib/$l"
+  done
+  find "$wpe" -type f \( -name '*.so*' -o -path '*/libexec/*' \) | while read -r f; do
+    "$strip" --strip-unneeded "$f"
+  done
+  mkdir -p "$root/LICENSES/wpewebkit"
+  cp -R "$bundle/share/licenses/wpewebkit/." "$root/LICENSES/wpewebkit/"
+fi
 
 # Meson only strips what it built; the CEF distribution ships libcef.so with
 # full debug info (~1.4 GB, ~270 MB stripped).

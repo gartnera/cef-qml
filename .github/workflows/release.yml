@@ -15,8 +15,78 @@ concurrency:
 permissions:
   contents: write
 
+env:
+  # WPE WebKit for WebKitQml, built from source by scripts/build-wpewebkit.sh
+  # and cached: the key changes with the script, its patches and its
+  # build dependencies.
+  WPEWEBKIT_PREFIX: ${{ github.workspace }}/wpewebkit
+
 jobs:
+  wpewebkit:
+    runs-on: ubuntu-24.04
+    # A cold build takes 2-4 hours on a standard runner (the job limit is 6).
+    timeout-minutes: 340
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Cache key
+        id: key
+        run: echo "key=wpewebkit-ubuntu-24.04-${{ hashFiles('scripts/build-wpewebkit.sh', 'scripts/wpewebkit/*', '.github/apt-packages-wpewebkit.txt') }}" >>"$GITHUB_OUTPUT"
+
+      - name: Look up cached build
+        id: cache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: ${{ env.WPEWEBKIT_PREFIX }}
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+
+      - name: Install build dependencies
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          grep -v -e '^#' -e '^$' .github/apt-packages-wpewebkit.txt |
+            xargs sudo apt-get install -y --no-install-recommends ccache
+
+      # The compiler cache is saved even when the build fails or runs out of
+      # time, so re-running the workflow picks up where it stopped.
+      - name: Restore compiler cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: ~/.ccache
+          key: wpewebkit-ccache-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: wpewebkit-ccache-
+
+      - name: Build WPE WebKit
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          CCACHE_MAXSIZE: 4G
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+        run: |
+          export CCACHE_DIR=$HOME/.ccache
+          timeout 310m scripts/build-wpewebkit.sh "$WPEWEBKIT_PREFIX" "$RUNNER_TEMP/wpewebkit-work"
+          ccache --show-stats
+
+      - name: Save compiler cache
+        if: always() && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: ~/.ccache
+          key: wpewebkit-ccache-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Save build
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: ${{ env.WPEWEBKIT_PREFIX }}
+          key: ${{ steps.key.outputs.key }}
+
   tarball:
+    needs: wpewebkit
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -25,8 +95,15 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          grep -v -e '^#' -e '^$' .github/apt-packages.txt |
+          cat .github/apt-packages.txt .github/apt-packages-wpewebkit.txt | grep -v -e '^#' -e '^$' |
             xargs sudo apt-get install -y --no-install-recommends
+
+      - name: Restore WPE WebKit
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: ${{ env.WPEWEBKIT_PREFIX }}
+          key: ${{ needs.wpewebkit.outputs.key }}
+          fail-on-cache-miss: true
 
       - name: Restore CEF download
         id: cef-cache
@@ -40,7 +117,9 @@ jobs:
       - name: Configure
         run: |
           meson setup build-release --buildtype=release --prefix=/ --libdir=lib \
-            -Dqml_dir=qml -Druntime_dir=lib/cef-qml
+            -Dqml_dir=qml -Druntime_dir=lib/cef-qml \
+            -Dwebkit=enabled -Dwebkit_bundle="$WPEWEBKIT_PREFIX" \
+            -Dpkg_config_path="$WPEWEBKIT_PREFIX/lib/pkgconfig"
 
       - name: Save CEF download
         if: steps.cef-cache.outputs.cache-hit != 'true'
@@ -77,11 +156,11 @@ jobs:
         run: scripts/make-release.sh build-release dist
 
       # Run the suites against the extracted tarball alone: move the build
-      # tree and the extracted CEF distribution out of the way first.
+      # tree, the extracted CEF distribution and WPE WebKit out of the way first.
       - name: Verify tarball
         run: |
           mkdir "$RUNNER_TEMP/aside"
-          mv build-release subprojects/cef_binary_* "$RUNNER_TEMP/aside/"
+          mv build-release subprojects/cef_binary_* "$WPEWEBKIT_PREFIX" "$RUNNER_TEMP/aside/"
           scripts/verify-release.sh dist/cef-qml-*-linux-x86_64.tar.gz "$RUNNER_TEMP/verify"
 
       - name: Upload test logs
