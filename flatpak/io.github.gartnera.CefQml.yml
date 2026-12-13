@@ -48,6 +48,14 @@ modules:
   # tarball's; its release tarball goes where the script looks for it.
   - name: wpewebkit
     buildsystem: simple
+    # No -g (flatpak-builder's default): GCC 15 hits an internal compiler
+    # error in its debug-info pass on WebCore's ScrollAnimationMomentum.cpp,
+    # and full debug info for WebKit is gigabytes nobody ships.
+    build-options:
+      cflags: -O2 -pipe
+      cflags-override: true
+      cxxflags: -O2 -pipe
+      cxxflags-override: true
     build-commands:
       - JOBS=$FLATPAK_BUILDER_N_JOBS scripts/build-wpewebkit.sh /app work
     sources:
