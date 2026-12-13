@@ -1,4 +1,5 @@
 moc_files = qt6.compile_moc(
+  extra_args: moc_args,
   headers: [
     '../src/cefwebview.h',
     '../src/cefcontext.h',

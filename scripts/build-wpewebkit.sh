@@ -35,7 +35,7 @@ fi
 src=$work/wpewebkit-$version
 if [ ! -f "$src/.cefqml-patched" ]; then
   rm -rf "$src"
-  tar -C "$work" -xf "$tarball"
+  tar --no-same-owner -C "$work" -xf "$tarball"
   for p in "$here"/wpewebkit/*.patch; do
     patch -d "$src" -p1 --forward <"$p"
   done
@@ -48,7 +48,7 @@ enable_off="DOCUMENTATION INTROSPECTION JOURNALD_LOG WPE_PLATFORM_DRM
   MEDIA_STREAM MEDIA_RECORDER WEB_CODECS ENCRYPTED_MEDIA"
 # GStreamer only serves the media features turned off above; with it on and
 # those off, 2.54 does not compile (VideoDecoder.cpp).
-use_off="GSTREAMER ATK FLITE LIBBACKTRACE LIBHYPHEN JPEGXL AVIF SYSPROF_CAPTURE"
+use_off="SYSTEM_UNIFDEF GSTREAMER ATK FLITE LIBBACKTRACE LIBHYPHEN JPEGXL AVIF SYSPROF_CAPTURE"
 opts=
 for o in $enable_off; do opts="$opts -DENABLE_$o=OFF"; done
 for o in $use_off; do opts="$opts -DUSE_$o=OFF"; done

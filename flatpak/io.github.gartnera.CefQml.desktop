@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=cef-qml
+GenericName=Web Browser
+Comment=Web browser whose frame is a QML file you can edit
+Exec=cef-qml %U
+Terminal=false
+Categories=Network;WebBrowser;
+MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;
+StartupWMClass=cef-qml

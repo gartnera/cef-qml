@@ -11,6 +11,11 @@ project('cef-qml', 'cpp',
 
 qt6 = import('qt6')
 qt_dep = dependency('qt6', modules: ['Core', 'Gui', 'Qml', 'Quick'])
+# moc resolves #includes itself and only sees the -I flags meson passes it.
+# Where Qt's headers sit in a default include directory (/usr/include, as
+# in the KDE Flatpak SDK) pkg-config leaves that directory out, so moc would
+# not find <QtQml/...> and miss macros such as QQmlExtensionInterface_iid.
+moc_args = ['-I' + dependency('Qt6Core').get_variable(pkgconfig: 'includedir')]
 
 cef_proj = subproject('cef')
 cef_dep = cef_proj.get_variable('cef_dep')
@@ -54,7 +59,8 @@ subdir('runtime')
 # that shows engine frames (src/core/), shared
 # by every engine's QML plugin so the process has one WebView meta-object.
 # Installed next to libcef.so, where the plugins' RPATH already points.
-core_moc = qt6.compile_moc(headers: 'src/core/webview.h', dependencies: qt_dep)
+core_moc = qt6.compile_moc(headers: 'src/core/webview.h', dependencies: qt_dep,
+  extra_args: moc_args)
 core_lib = shared_library('cefqmlcore',
   'src/core/webview.cpp',
   'src/core/framenode.cpp',
@@ -80,6 +86,19 @@ if get_option('examples')
   install_subdir('examples', install_dir: get_option('datadir') / 'cef-qml')
 endif
 
+# cef-qml: runs a QML frame with the modules above on the import path
+# (src/launcher/main.cpp); the Flatpak's command. Finds the modules and the
+# reference browser relative to itself.
+bindir = get_option('bindir')
+launcher = executable('cef-qml', 'src/launcher/main.cpp',
+  dependencies: qt_dep,
+  cpp_args: [
+    '-DCEFQML_LAUNCHER_QML_DIR="' + fs.relative_to(prefix / qml_dir, prefix / bindir) + '"',
+    '-DCEFQML_LAUNCHER_DATA_DIR="' + fs.relative_to(prefix / get_option('datadir') / 'cef-qml', prefix / bindir) + '"',
+  ],
+  install: get_option('launcher'),
+)
+
 run_tests = find_program('tests/run.sh')
 test('offscreen', run_tests,
   args: [meson.project_build_root(), 'offscreen'],
@@ -92,6 +111,13 @@ test('wayland', run_tests,
   env: ['TEST_INPUT=' + meson.current_source_dir() / 'tests' / 'tst_webview.qml'],
   depends: [plugin, qmldir_file, helper, stage_runtime],
   timeout: 300, is_parallel: false)
+
+# The launcher starts and its QML imports CefQml.
+test('launcher', launcher,
+  args: [meson.current_source_dir() / 'tests' / 'launcher' / 'quit.qml'],
+  env: ['QML_IMPORT_PATH=' + meson.project_build_root(), 'QT_QPA_PLATFORM=offscreen'],
+  depends: [plugin, qmldir_file, helper, stage_runtime],
+  timeout: 60, is_parallel: false)
 
 # Drives the reference browser from outside over the remote-debugging port
 # (CEF_QML_REMOTE_DEBUGGING_PORT) and checks it exits cleanly on SIGTERM.

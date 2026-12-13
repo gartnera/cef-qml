@@ -8,7 +8,6 @@ perl
 python3
 ruby
 gperf
-unifdef
 curl
 xz-utils
 patch

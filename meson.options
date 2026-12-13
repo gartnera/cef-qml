@@ -12,3 +12,5 @@ option('webkit', type: 'feature', value: 'disabled',
   description: 'Build the WebKitQml module (WebKitWebView, a WPE WebKit-backed web view); needs wpe-webkit-2.0 and wpe-platform-2.0 >= 2.50')
 option('webkit_bundle', type: 'string', value: '',
   description: 'WPE WebKit prefix (from scripts/build-wpewebkit.sh) to build WebKitQml against and install with it, into <runtime_dir>/wpe (release tarballs); empty: use the system WPE WebKit')
+option('launcher', type: 'boolean', value: true,
+  description: 'Install the cef-qml launcher (runs a QML frame from the user config directory, or the bundled reference browser)')

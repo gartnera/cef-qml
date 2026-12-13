@@ -32,6 +32,7 @@ endif
 # (the default; SERVO_QML_IN_PROCESS=1 loads the library into the
 # application instead). Installed next to libservo_qml.so.
 ipc_moc = qt6.compile_moc(
+  extra_args: moc_args,
   headers: ['../src/servo/ipc/channel.h'],
   dependencies: qt_dep,
 )
@@ -56,6 +57,7 @@ servo_conf.set_quoted('SERVO_QML_HOST_RPATH', plugin_install_rpath)
 configure_file(output: 'servoqmlconfig.h', configuration: servo_conf)
 
 servo_moc = qt6.compile_moc(
+  extra_args: moc_args,
   headers: ['../src/servo/servowebview.h', '../src/servo/servoplugin.h'],
   include_directories: include_directories('../servo/include', '../src/core'),
   dependencies: qt_dep,

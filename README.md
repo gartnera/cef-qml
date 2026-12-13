@@ -37,24 +37,53 @@ Documentation: [`CefQml` API](docs/api.md) ·
 userscripts, actions, hot reload) · [Engines](docs/engines.md) (Servo, WebKit,
 frame path) · [DevTools and remote control](docs/debugging.md) ·
 [Configuration](docs/configuration.md) (environment variables) ·
+[Flatpak and launcher](docs/flatpak.md) ·
 [Development](docs/DEVELOPMENT.md) (layout, building, tests)
 
 ## Install
 
-Linux x86_64 only. Requires Qt 6 (tested with Qt 6.4.2, Ubuntu 24.04) with
-Qt Quick; the browser itself (CEF 154 / Chromium 154, minimal distribution)
-ships with cef-qml.
+Linux x86_64 only. The browser engines (CEF 154 / Chromium 154, minimal
+distribution; optionally Servo and WPE WebKit) ship with cef-qml.
 
-### Prebuilt tarball
+### Flatpak
 
-Download `cef-qml-<version>-linux-x86_64.tar.gz` from the
-[releases page](https://github.com/gartnera/cef-qml/releases) and extract it
-anywhere:
+Releases ship a Flatpak with all three engines on Qt 6.11 (the KDE 6.11
+runtime from Flathub). Download `cef-qml-<version>-x86_64.flatpak` from the
+[releases page](https://github.com/gartnera/cef-qml/releases), then:
+
+```sh
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --user cef-qml-v0.1.0-x86_64.flatpak
+flatpak run io.github.gartnera.CefQml              # the reference browser
+```
+
+Your browser frame is plain QML outside the Flatpak, so changing it needs no
+rebuild:
+
+```sh
+flatpak run io.github.gartnera.CefQml --init       # copy the reference browser to
+                                                   # ~/.var/app/io.github.gartnera.CefQml/config/cef-qml/
+flatpak run io.github.gartnera.CefQml              # now runs that copy (main.qml)
+flatpak run io.github.gartnera.CefQml --dev        # dev.qml: reloads on save
+```
+
+Edit `BrowserApp.qml` there, or replace it with anything that imports
+`CefQml`, `CefQml.Components`, `ServoQml` or `WebKitQml` and the Qt modules of
+the KDE runtime. Details: [docs/flatpak.md](docs/flatpak.md).
+
+### Tarball
+
+For a Qt 6 application of your own (tested with Qt 6.4.2, Ubuntu 24.04),
+the manual *Release* workflow (Actions → Release → Run workflow) builds a
+relocatable tarball, `cef-qml-<version>-linux-x86_64.tar.gz` (CEF and WPE
+WebKit), as a workflow artifact; releases do not include it for now. Extract
+it anywhere:
 
 ```sh
 tar xf cef-qml-0.1.0-linux-x86_64.tar.gz      # creates ./cef-qml/
 export QML_IMPORT_PATH=$PWD/cef-qml/qml
 /usr/lib/qt6/bin/qml cef-qml/share/cef-qml/examples/browser/main.qml
+# or: cef-qml/bin/cef-qml (the launcher; see docs/flatpak.md)
 ```
 
 The tree is relocatable; the plugin finds Chromium relative to itself, so
@@ -62,6 +91,7 @@ The tree is relocatable; the plugin finds Chromium relative to itself, so
 
 ```
 cef-qml/
+  bin/cef-qml                 launcher (runs a QML frame)
   qml/CefQml/                 QML plugin, qmldir, Components/ (CefQml.Components)
   qml/WebKitQml/              WebKitWebView plugin (the WebKit engine)
   lib/cef-qml/                libcef.so, Chromium resources, locales/, cef-qml-helper
