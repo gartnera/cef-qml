@@ -62,8 +62,10 @@ modules:
       - type: file
         path: ../scripts/build-wpewebkit.sh
         dest: scripts
-      - type: dir
-        path: ../scripts/wpewebkit
+      # Each patch as a file source: flatpak-builder cannot checksum a dir
+      # source, so one here would rebuild WebKit on every run.
+      - type: file
+        path: ../scripts/wpewebkit/0001-exec-path-in-release-builds.patch
         dest: scripts/wpewebkit
       - type: file
         url: https://wpewebkit.org/releases/wpewebkit-2.54.4.tar.xz
