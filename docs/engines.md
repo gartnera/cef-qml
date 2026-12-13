@@ -113,6 +113,11 @@ meson compile -C build
 meson test -C build webkit-offscreen webkit-wayland
 ```
 
+Release tarballs include `WebKitQml` together with a WPE WebKit built for
+them (`lib/cef-qml/wpe`), so the system needs no WPE WebKit packages; the
+plugin points WebKit at the bundled processes. See
+[Release builds](DEVELOPMENT.md#ci-and-releases).
+
 ```qml
 import WebKitQml
 

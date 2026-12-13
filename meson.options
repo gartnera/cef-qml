@@ -10,3 +10,5 @@ option('servo_lib', type: 'string', value: '',
   description: 'Prebuilt libservo_qml.so to use instead of building servo/ with cargo')
 option('webkit', type: 'feature', value: 'disabled',
   description: 'Build the WebKitQml module (WebKitWebView, a WPE WebKit-backed web view); needs wpe-webkit-2.0 and wpe-platform-2.0 >= 2.50')
+option('webkit_bundle', type: 'string', value: '',
+  description: 'WPE WebKit prefix (from scripts/build-wpewebkit.sh) to build WebKitQml against and install with it, into <runtime_dir>/wpe (release tarballs); empty: use the system WPE WebKit')

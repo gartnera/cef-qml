@@ -1,0 +1,37 @@
+# Ubuntu 24.04 packages for building WPE WebKit from source
+# (scripts/build-wpewebkit.sh), for release tarballs that bundle it.
+cmake
+ninja-build
+g++
+pkg-config
+perl
+python3
+ruby
+gperf
+unifdef
+curl
+xz-utils
+patch
+ca-certificates
+libglib2.0-dev
+libharfbuzz-dev
+libicu-dev
+libjpeg-dev
+libepoxy-dev
+libgcrypt20-dev
+libsoup-3.0-dev
+libtasn1-6-dev
+libxkbcommon-dev
+libxml2-dev
+libpng-dev
+libsqlite3-dev
+libwebp-dev
+zlib1g-dev
+libfreetype-dev
+libwoff-dev
+libxslt1-dev
+libdrm-dev
+libgbm-dev
+libegl-dev
+libgles-dev
+liblcms2-dev libfontconfig-dev

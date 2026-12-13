@@ -38,11 +38,28 @@ for f in "$plugin" "$helper"; do
   [ "$(realpath "$cef")" = "$(realpath "$root/lib/cef-qml/libcef.so")" ] ||
     fail "$f resolves libcef.so to '$cef'"
 done
+# WebKitQml, if the tarball has it: WPE WebKit from the bundle, and its
+# processes resolve too.
+webkit_plugin=$qml/WebKitQml/libwebkitqmlplugin.so
+if [ -e "$webkit_plugin" ]; then
+  wpe=$root/lib/cef-qml/wpe
+  for f in "$webkit_plugin" "$wpe"/libexec/wpe-webkit-2.0/WPE*Process \
+           "$wpe/lib/wpe-webkit-2.0/injected-bundle/libWPEInjectedBundle.so"; do
+    out=$(env -u LD_LIBRARY_PATH ldd "$f")
+    echo "$out" | grep -q "not found" && { echo "$out" >&2; fail "unresolved libraries in $f"; }
+    lib=$(echo "$out" | sed -n 's/^[[:space:]]*libWPEWebKit-2\.0\.so[^ ]* => \([^ ]*\) .*/\1/p')
+    [ -z "$lib" ] || [ "$(dirname "$(realpath "$lib")")" = "$(realpath "$wpe/lib")" ] ||
+      fail "$f resolves libWPEWebKit to '$lib'"
+  done
+fi
 echo "verify-release: libraries resolve inside $root"
 
 # Run from an unrelated directory with only the extracted tree importable.
 cd "$work"
 unset QML_IMPORT_PATH LD_LIBRARY_PATH CEF_QML_RUNTIME_DIR
 "$src/tests/run.sh" "$qml" offscreen
+if [ -e "$webkit_plugin" ]; then
+  TEST_INPUT=$src/webkit/tests "$src/tests/run.sh" "$qml" offscreen
+fi
 python3 "$src/tests/cdp_remote.py" "$qml" "$root/share/cef-qml/examples/browser/main.qml"
 echo "verify-release: OK ($tarball)"

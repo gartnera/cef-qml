@@ -63,7 +63,9 @@ The tree is relocatable; the plugin finds Chromium relative to itself, so
 ```
 cef-qml/
   qml/CefQml/                 QML plugin, qmldir, Components/ (CefQml.Components)
+  qml/WebKitQml/              WebKitWebView plugin (the WebKit engine)
   lib/cef-qml/                libcef.so, Chromium resources, locales/, cef-qml-helper
+  lib/cef-qml/wpe/            WPE WebKit, built for the tarball (lib/, libexec/)
   share/cef-qml/examples/     reference browser
   README.md  docs/  BUILDINFO  LICENSES/
 ```
@@ -72,7 +74,13 @@ The tarball is built against Qt 6.4 on Ubuntu 24.04. The plugin only uses
 public Qt API, so later Qt 6 releases should load it as well (Qt keeps binary
 compatibility within Qt 6), but only Qt 6.4 is tested. Chromium needs the usual
 desktop libraries (`libnss3`, `libasound2`, `libgbm1`, `libxkbcommon0`, ...);
-any system that runs Chrome has them. Use glibc malloc (see
+any system that runs Chrome has them. The bundled WPE WebKit links these
+Ubuntu 24.04 packages, loaded only on `import WebKitQml`: `libsoup-3.0-0`,
+`libicu74`, `libharfbuzz0b`, `libharfbuzz-icu0`, `libfontconfig1`,
+`libfreetype6`, `libxml2`, `libxslt1.1`, `libsqlite3-0`, `libwebp7`,
+`libwebpdemux2`, `libwebpmux3`, `libjpeg-turbo8`, `libpng16-16t64`,
+`liblcms2-2`, `libgcrypt20`, `libtasn1-6`, `libepoxy0`, `libgbm1`,
+`libdrm2`, `libxkbcommon0`, `libatomic1` (plus GLib). Use glibc malloc (see
 [Limitations](#limitations)).
 
 ### Build from source
@@ -287,5 +295,6 @@ enabled). How the suites, CI and the release tarball work:
 The cef-qml sources do not carry a license file yet. CEF is distributed under
 a BSD license (`LICENSE.txt` of the CEF distribution); Chromium and its
 third-party components come with their own licenses, listed in the CEF
-distribution's `CREDITS.html`. Release tarballs include both under
-`LICENSES/`.
+distribution's `CREDITS.html`. WPE WebKit is LGPL-2.1 and BSD licensed,
+with third-party code under its own licenses. Release tarballs include all
+of these under `LICENSES/` (`LICENSES/wpewebkit/` for WebKit).

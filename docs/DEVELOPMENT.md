@@ -208,20 +208,37 @@ signal kills the process the default way.
 - `.github/workflows/release.yml`: on a `v*` tag (must match the `meson.build`
   version, optionally with a `-suffix`, which makes a prerelease) or a manual
   run. Builds `cef-qml-<version>-linux-x86_64.tar.gz` and publishes it on tags.
+  Its `wpewebkit` job builds WPE WebKit from source
+  (`scripts/build-wpewebkit.sh`, 2-4 hours cold) and caches the installed
+  prefix, keyed on the script, `scripts/wpewebkit/` and
+  `.github/apt-packages-wpewebkit.txt`; the `tarball` job bundles it.
 - Local equivalent:
 
   ```sh
-  meson setup build-release --prefix=/ --libdir=lib -Dqml_dir=qml -Druntime_dir=lib/cef-qml
+  sudo apt-get install $(grep -v '^#' .github/apt-packages-wpewebkit.txt)
+  scripts/build-wpewebkit.sh ~/wpe/prefix ~/wpe/work   # rerun to resume
+  meson setup build-release --prefix=/ --libdir=lib -Dqml_dir=qml -Druntime_dir=lib/cef-qml \
+    -Dwebkit=enabled -Dwebkit_bundle=$HOME/wpe/prefix -Dpkg_config_path=$HOME/wpe/prefix/lib/pkgconfig
   scripts/make-release.sh build-release dist     # strips libcef.so (1.4 GB -> ~270 MB)
   scripts/verify-release.sh dist/cef-qml-*.tar.gz
   ```
 
   `verify-release.sh` extracts into a temp dir, checks with `ldd` that
   libcef.so resolves inside the extracted tree and runs the offscreen and
-  cdp-remote suites against it. Move `build*/` and
-  `subprojects/cef_binary_*` aside first to prove nothing depends on them.
+  cdp-remote suites against it (and the WebKit suite, with WebKitQml).
+  Move `build*/`, `subprojects/cef_binary_*` and the WPE WebKit prefix aside
+  first to prove nothing depends on them.
   The plugin's RUNPATH is relative (`$ORIGIN/../../lib/cef-qml`) whenever
   `qml_dir` and `runtime_dir` are both inside the prefix (`meson.build`).
+- Bundled WPE WebKit (`-Dwebkit_bundle`): installed into
+  `<runtime_dir>/wpe`; the WebKitQml plugin gets an extra RUNPATH to its
+  `lib/` and, at load, sets `WEBKIT_EXEC_PATH` and
+  `WEBKIT_INJECTED_BUNDLE_PATH` to the bundled processes and injected bundle
+  (unless already set). Upstream WebKit reads `WEBKIT_EXEC_PATH` only in
+  developer builds; `scripts/wpewebkit/0001-*.patch` makes release builds
+  read it too. The build turns off media, WebAudio, the legacy libwpe API,
+  the DRM/Wayland WPE platforms and the bubblewrap sandbox: WebKitWebView
+  needs none of them.
 - The `servo` job builds with `-Dservo=enabled` (cargo cache); the `webkit`
   job runs in a `debian:sid` container against Debian's WPE WebKit and
   runs only the `webkit-*` suites.
